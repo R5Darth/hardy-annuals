@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hardy Annuals stats</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clubhouse banter with a proper stats desk behind it; loud on top, tidy underneath.
+   IDEA: the big hand-built tournament leaderboard by the 18th green, plus the scorecard in your back pocket.
+   PICTURE: the Order of Merit board itself, white slats on pine, red numerals flipping in.
+   COLOUR and TYPE: pine green field, board white, scoreboard red, gorse yellow for "you are here"; Barlow Condensed numerals, Barlow text.
+   LAYOUT: full-width bands; board first, then one player at a time, then the course, rounds, matchplay, records, money. */
+:root{color-scheme:light dark;
+--pine:light-dark(#174532,#0c2219);--pine2:light-dark(#1f5a41,#123226);--onpine:#f3f1e6;--onpine2:light-dark(#b9cfbf,#9fb8a8);
+--paper:light-dark(#fbfaf5,#13241c);--ink:light-dark(#15221b,#e8eee9);--muted:light-dark(#56665c,#9fb2a6);--rule:light-dark(#dcdfd5,#29423a);
+--slat:light-dark(#ffffff,#1b3127);--win:light-dark(#174532,#e8eee9);--red:light-dark(#c42b23,#ff7466);--gorse:#f2c12e;--field:light-dark(#8a958e,#7d8f84);
+--p0:light-dark(#d9483c,#b33a30);--p1:light-dark(#e9e6dc,#2f4339);--p2:light-dark(#bfe0b5,#3c6a44);--p3:light-dark(#5aa95c,#5fae5f);--p4:light-dark(#1d6e36,#9fe09a);
+--t0:#fff;--t1:var(--ink);--t2:light-dark(#15221b,#f3f1e6);--t3:light-dark(#fff,#0c2219);--t4:light-dark(#fff,#0c2219)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pine);color:var(--ink);font:16px/1.55 Barlow,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num,.cond{font-family:"Barlow Condensed","Arial Narrow",sans-serif}
+h1{font-size:clamp(40px,7vw,76px);line-height:1;margin:0;font-weight:800;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:clamp(32px,4.4vw,46px);line-height:1.05;margin:0 0 6px;font-weight:700;text-wrap:balance}
+h3{font-size:22px;line-height:1.1;margin:0 0 10px;font-weight:700}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.pine{background:var(--pine);color:var(--onpine)}.pine .lede{color:var(--onpine2)}
+.paper{background:var(--paper)}
+.lede{color:var(--muted);font-size:17px}
+.fig{position:relative;min-height:260px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.scroll{overflow-x:auto}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+button,select{font:inherit}
+:focus-visible{outline:3px solid var(--gorse);outline-offset:2px}
+
+/* nav */
+nav{position:relative;z-index:5;background:var(--pine2);border-block:1px solid rgba(255,255,255,.08)}
+nav .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:6px max(5vw,16px)}
+nav a{flex:none;color:var(--onpine);text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:600;min-height:44px;display:flex;align-items:center}
+nav a:hover{background:rgba(255,255,255,.1)}
+@media(min-width:900px){nav{position:sticky;top:0}}
+
+/* hero + board */
+.hero-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px 32px;margin-bottom:24px}
+.club{font-weight:600;color:var(--gorse);margin-bottom:8px;font-size:17px}
+.facts{display:flex;gap:28px;flex-wrap:wrap}
+.facts div{display:flex;flex-direction:column}
+.facts b{font:700 40px/1 "Barlow Condensed",sans-serif;color:var(--onpine)}
+.facts span{color:var(--onpine2);font-size:14px}
+.board{background:light-dark(#e9e7dc,#0a1c14);border:10px solid light-dark(#0f3324,#06150f);border-radius:6px;padding:10px;box-shadow:0 18px 40px rgba(0,0,0,.35),inset 0 0 0 2px rgba(255,255,255,.06)}
+.board-head{display:grid;gap:6px;color:light-dark(#0f3324,#cfe0d4);font:700 16px/1 "Barlow Condensed",sans-serif;padding:6px 8px 10px}
+.brow{display:grid;gap:6px;align-items:stretch;margin-bottom:5px;cursor:pointer;border-radius:3px}
+.brow:hover .slat,.brow.sel .slat{background:light-dark(#fff8d9,#2a3a1c)}
+.brow.sel .slat.name{box-shadow:inset 6px 0 0 var(--gorse)}
+.slat{background:var(--slat);border-radius:3px;display:flex;align-items:center;justify-content:center;min-height:42px;font:700 24px/1 "Barlow Condensed",sans-serif;color:var(--ink);box-shadow:0 1px 0 rgba(0,0,0,.18)}
+.slat.name{justify-content:flex-start;padding:0 12px;text-transform:uppercase;letter-spacing:.02em;font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;line-height:42px}
+.slat.red{color:var(--red)}.slat.dim{color:var(--field);font-weight:500}
+.slat.tot{color:var(--red);font-size:28px}
+.mv{font-size:15px}.mv.up{color:light-dark(#1d7a3a,#7fd88a)}.mv.dn{color:var(--red)}
+.cols{grid-template-columns:44px minmax(0,1fr) repeat(var(--n),56px) 66px 52px 60px}
+.slat .in{display:none}
+@media(max-width:700px){.slat .fn{display:none}.slat .in{display:inline}.board{border-width:6px;padding:6px}.brow,.board-head{gap:4px}.facts{gap:18px}.facts b{font-size:32px}.cols{grid-template-columns:30px minmax(0,1fr) repeat(var(--n),34px) 46px}.slat.name{font-size:16px}.hide-s{display:none!important}.slat{font-size:20px;min-height:38px}.slat.name{font-size:17px;line-height:38px;padding:0 8px}.slat.tot{font-size:22px}}
+.flip{display:inline-block;animation:flip .5s cubic-bezier(.2,.8,.3,1.2) both;animation-delay:calc(var(--d)*45ms + 200ms);transform-origin:50% 0}
+@keyframes flip{from{transform:rotateX(-95deg);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.flip{animation:none}}
+.boardnote{color:var(--onpine2);font-size:14px;margin-top:12px}
+
+/* player */
+.picker{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 22px}
+.picker select{min-height:44px;padding:8px 12px;border-radius:8px;border:2px solid var(--rule);background:var(--slat);color:var(--ink);font-size:17px;font-weight:600}
+.btn{min-height:44px;min-width:44px;padding:8px 14px;border-radius:8px;border:2px solid var(--rule);background:var(--slat);color:var(--ink);cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--ink)}
+.who{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:6px}
+.who h2{font-size:clamp(40px,6vw,64px);margin:0}
+.who .pos{font:700 28px/1 "Barlow Condensed",sans-serif;color:var(--red)}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:2px solid var(--ink);margin:18px 0 30px}
+.strip>div{padding:14px 16px 14px 0;border-bottom:1px solid var(--rule)}
+.strip b{display:block;font:700 clamp(32px,4vw,44px)/1 "Barlow Condensed",sans-serif}
+.strip span{color:var(--muted);font-size:14px;line-height:1.3;display:block;margin-top:4px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px 40px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{border-top:2px solid var(--ink);padding-top:12px;margin-bottom:30px}
+.panel .sub{color:var(--muted);font-size:14px;margin:-6px 0 10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--muted);margin:4px 0 8px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.legend i.line{height:3px;border-radius:2px;vertical-align:4px}
+.callouts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.callouts div{padding:10px 12px;border-radius:8px;background:light-dark(#f0eee4,#1b3127)}
+.callouts b{font:700 22px/1.1 "Barlow Condensed",sans-serif;display:block}
+.callouts span{font-size:14px;color:var(--muted)}
+
+/* scorecard grid */
+table{border-collapse:separate;border-spacing:3px;font-variant-numeric:tabular-nums}
+.card th{font:600 13px/1 Barlow,sans-serif;color:var(--muted);padding:4px 2px;text-align:center}
+.card td{width:34px;height:34px;text-align:center;font:700 18px/1 "Barlow Condensed",sans-serif;border-radius:4px}
+.card td.lab{width:auto;text-align:left;white-space:nowrap;padding-right:8px;font:600 15px/1.1 Barlow,sans-serif;color:var(--ink)}
+.card td.tot{background:none;color:var(--ink);width:40px}
+.card td.big{color:var(--red);font-size:20px}
+.p0{background:var(--p0);color:var(--t0)}.p1{background:var(--p1);color:var(--t1)}.p2{background:var(--p2);color:var(--t2)}.p3{background:var(--p3);color:var(--t3)}.p4{background:var(--p4);color:var(--t4)}
+.card td.st{box-shadow:inset 0 0 0 3px var(--gorse)}
+.card tr.split td.g{border-left:6px solid transparent}
+.mix{display:flex;height:34px;border-radius:6px;overflow:hidden;gap:2px;margin:8px 0}
+.mix div{display:flex;align-items:center;justify-content:center;font:700 16px/1 "Barlow Condensed",sans-serif}
+
+/* holes */
+.course{display:grid;grid-template-columns:repeat(18,minmax(46px,1fr));gap:4px;min-width:860px}
+.hole{border:0;background:light-dark(#f0eee4,#1b3127);border-radius:6px;padding:8px 4px 6px;cursor:pointer;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px;min-height:44px}
+.hole:hover{outline:2px solid var(--rule)}
+.hole.on{background:var(--ink);color:var(--paper)}
+.hole .bar{width:70%;height:120px;display:flex;align-items:flex-end;border-radius:3px;background:light-dark(#e2dfd3,#243a30)}
+.hole .bar i{display:block;width:100%;border-radius:3px 3px 0 0;background:var(--p3)}
+.hole .bar i.lo{background:var(--p0)}
+.hole .n{font:800 22px/1 "Barlow Condensed",sans-serif}
+.hole small{font-size:13px;line-height:1.1;color:inherit;opacity:.8}
+.detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 40px;margin-top:24px}
+@media(max-width:760px){.detail{grid-template-columns:minmax(0,1fr)}}
+.rows .r{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;padding:4px 0;font-size:15px}
+.rows .r .tr{height:16px;background:light-dark(#ecebe3,#1d3329);border-radius:3px;overflow:hidden}
+.rows .r .tr i{display:block;height:100%;border-radius:3px;background:var(--p3)}
+.rows .r .tr i.neg{background:var(--p0)}
+.rows .r b{text-align:right;font:700 18px/1 "Barlow Condensed",sans-serif}
+.rows .r button{all:unset;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rows .r button:hover{text-decoration:underline}
+.rows .r button:focus-visible{outline:3px solid var(--gorse)}
+
+/* rounds */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 18px}
+.tab{min-height:44px;padding:8px 18px;border-radius:999px;border:2px solid var(--rule);background:none;color:var(--ink);cursor:pointer;font-weight:600}
+.tab[aria-selected=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.rsum{display:flex;flex-wrap:wrap;gap:8px 28px;margin-bottom:14px;font-size:15px}
+.rsum b{font-weight:600}
+
+/* h2h */
+.vs{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0 20px}
+.vs span{font:800 26px/1 "Barlow Condensed",sans-serif;color:var(--red)}
+.tug{display:flex;height:54px;border-radius:8px;overflow:hidden;gap:2px;margin:10px 0 6px}
+.tug div{display:flex;align-items:center;justify-content:center;font:700 22px/1 "Barlow Condensed",sans-serif;color:#fff;transition:flex-grow .5s}
+.tug .a{background:var(--red)}.tug .h{background:light-dark(#b9beb4,#4a5d52)}.tug .b{background:light-dark(#174532,#5fae5f)}
+.tugl{display:flex;justify-content:space-between;font-size:15px;color:var(--muted)}
+.verdict{font:700 clamp(28px,4vw,40px)/1.1 "Barlow Condensed",sans-serif;margin:16px 0 8px}
+
+/* records */
+.awards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0 32px}
+.award{border-top:2px solid var(--onpine2);padding:14px 0 22px}
+.award h3{color:var(--gorse);font-size:20px;margin-bottom:6px}
+.award .v{font:800 52px/1 "Barlow Condensed",sans-serif;color:var(--onpine)}
+.award .v small{font-size:20px;font-weight:600;margin-left:4px;color:var(--onpine2)}
+.award p{color:var(--onpine2);font-size:15px;margin:6px 0 0}
+.award button{all:unset;cursor:pointer;color:var(--onpine);font-weight:600;text-decoration:underline;text-decoration-color:var(--gorse);text-underline-offset:3px}
+.award button:focus-visible{outline:3px solid var(--gorse)}
+
+/* money */
+.money td,.money th{padding:8px 10px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
+.money{border-collapse:collapse;width:100%}
+.money th{font-size:14px;color:var(--muted);font-weight:600}
+.money td:first-child,.money th:first-child{text-align:left}
+.money td.barc{width:34%;min-width:120px}
+.mbar{height:14px;border-radius:3px;background:var(--p3)}
+.neg{color:var(--red)}
+.tip{position:fixed;pointer-events:none;z-index:20;background:var(--ink);color:var(--paper);padding:6px 10px;border-radius:6px;font-size:14px;line-height:1.35;max-width:240px;opacity:0;transition:opacity .12s}
+footer{color:var(--onpine2);font-size:14px}
+@media(max-width:600px){.strip{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}.card td{width:28px;height:30px;font-size:16px}.callouts{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="band pine">
+  <div class="wrap">
+    <div class="hero-top">
+      <div>
+        <div class="club">Gourock Golf Club winter Order of Merit</div>
+        <h1>Hardy Annuals 2026/27</h1>
+      </div>
+      <div class="facts" id="facts"></div>
+    </div>
+    <div class="board" role="table" aria-label="Order of Merit table" id="board"></div>
+    <p class="boardnote" id="boardnote"></p>
+  </div>
+</header>
+<nav aria-label="Sections"><div class="scroll">
+  <a href="#player">Player</a><a href="#holes">The holes</a><a href="#rounds">Rounds</a><a href="#h2h">Head to head</a><a href="#records">Records</a><a href="#money">Money</a>
+</div></nav>
+
+<section class="band paper" id="player"><div class="wrap">
+  <div class="picker">
+    <button class="btn" id="prev" aria-label="Previous player">&#8592;</button>
+    <label class="cond" for="psel" style="position:absolute;left:-9999px">Player</label>
+    <select id="psel"></select>
+    <button class="btn" id="next" aria-label="Next player">&#8594;</button>
+  </div>
+  <div class="who"><h2 id="pname"></h2><span class="pos" id="ppos"></span></div>
+  <p class="lede" id="pline"></p>
+  <div class="strip" id="pstrip"></div>
+  <div class="grid2">
+    <div>
+      <div class="panel"><h3>Round by round</h3><p class="sub">Points each Saturday (after any shot adjustment), against the field.</p>
+        <div class="legend"><span><i class="line" style="background:var(--red)"></i>This player</span><span><i class="line" style="background:var(--field)"></i>Field average</span><span><i style="background:var(--win);border-radius:50%"></i>Winning score</span></div>
+        <div class="fig" style="min-height:250px"><svg id="roundsvg"></svg></div></div>
+      <div class="panel"><h3>Hole by hole, against the field</h3><p class="sub">Average points per hole minus the field's average on that hole. Above the line is better.</p>
+        <div class="fig" style="min-height:230px"><svg id="holesvg"></svg></div>
+        <div class="callouts" id="pcall"></div></div>
+    </div>
+    <div>
+      <div class="panel"><h3>Every hole played</h3><p class="sub">Stableford points from the club system. The gold outline is each round's longest run without a blob.</p>
+        <div class="scroll"><table class="card" id="pcard"></table></div>
+        <div class="legend" id="pkey"></div></div>
+      <div class="panel"><h3>Where the points come from</h3><p class="sub">Every hole played, sorted by points scored.</p><div class="mix" id="pmix"></div><div class="legend" id="pmixkey"></div></div>
+      <div class="panel"><h3>Handicap index</h3><p class="sub">Index going into each round, on the league's own handicap.</p><div class="fig" style="min-height:170px"><svg id="idxsvg"></svg></div></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band paper" id="holes" style="border-top:1px solid var(--rule)"><div class="wrap">
+  <h2>The course, according to the field</h2>
+  <p class="lede" id="holelede"></p>
+  <div class="scroll"><div class="course" id="course"></div></div>
+  <div class="detail" id="hdetail"></div>
+</div></section>
+
+<section class="band paper" id="rounds" style="border-top:1px solid var(--rule)"><div class="wrap">
+  <h2>Round by round</h2>
+  <p class="lede">Every card from every Saturday, hole by hole.</p>
+  <div class="tabs" role="tablist" id="rtabs"></div>
+  <div class="rsum" id="rsum"></div>
+  <div class="scroll"><table class="card" id="rcard"></table></div>
+</div></section>
+
+<section class="band paper" id="h2h" style="border-top:1px solid var(--rule)"><div class="wrap">
+  <h2>Head to head</h2>
+  <p class="lede">Pick two players. Every hole they both played on the same Saturday is scored as matchplay on Stableford points.</p>
+  <div class="vs"><select id="ha" aria-label="First player" class="btn"></select><span>v</span><select id="hb" aria-label="Second player" class="btn"></select></div>
+  <div id="hout"></div>
+</div></section>
+
+<section class="band pine" id="records"><div class="wrap">
+  <h2>Season records</h2>
+  <p class="lede">Who holds what so far. Click a name to open their page.</p>
+  <div class="awards" id="awards"></div>
+</div></section>
+
+<section class="band paper" id="money"><div class="wrap">
+  <h2>Follow the money</h2>
+  <p class="lede">Sweep and twos as paid from the spreadsheet, and Big Boy Money from the weekly entries.</p>
+  <div class="scroll"><table class="money" id="mtable"></table></div>
+</div></section>
+
+<footer class="band pine"><div class="wrap" id="foot"></div></footer>
+<div class="tip" id="tip" role="status"></div>
+
+<script type="application/json" id="data">{"rounds":[{"r":2,"date":"2026-11-14","tee":{"name":"Yellow","par":72,"hp":[5,4,4,3,4,4,3,5,4,4,5,4,4,4,4,4,3,4],"si":[3,11,7,17,13,1,9,15,5,10,14,4,16,12,2,8,18,6]},"field":[{"p":"Joe Gillan","pts":39,"raw":39,"adj":0.0,"h":[3,3,2,3,2,2,2,2,1,3,3,2,0,2,2,2,2,3],"ph":15.0},{"p":"Ian Finlay","pts":38,"raw":38,"adj":0.0,"h":[0,1,3,2,3,3,2,0,3,3,2,3,1,3,3,2,0,4],"ph":31.0},{"p":"Brian Litterick","pts":38,"raw":38,"adj":0.0,"h":[2,2,0,2,3,3,2,3,2,3,2,3,0,1,2,3,2,3],"ph":14.0},{"p":"Willie Wilkin","pts":37,"raw":37,"adj":0.0,"h":[3,0,2,2,1,3,3,1,4,1,1,4,0,2,3,2,2,3],"ph":9.0},{"p":"Andrew Howell","pts":36,"raw":36,"adj":0.0,"h":[3,2,2,2,2,2,1,3,2,2,2,4,1,2,0,2,2,2],"ph":4.0},{"p":"Gordon Crae","pts":34,"raw":34,"adj":0.0,"h":[2,1,2,1,3,3,3,2,2,1,0,2,0,2,2,3,2,3],"ph":13.0},{"p":"Colin McKenzie","pts":33,"raw":33,"adj":0.0,"h":[2,2,2,3,0,2,1,2,0,2,2,2,1,3,2,3,2,2],"ph":14.0},{"p":"John Connor","pts":31,"raw":31,"adj":0.0,"h":[2,2,2,2,3,2,1,0,0,3,2,1,1,1,2,2,3,2],"ph":18.0},{"p":"Craig Dunsmore","pts":31,"raw":31,"adj":0.0,"h":[2,1,2,1,1,2,3,2,3,1,2,2,1,1,3,2,1,1],"ph":9.0},{"p":"David Slack Snr","pts":30,"raw":30,"adj":0.0,"h":[0,1,2,3,1,2,2,1,3,2,2,3,0,1,1,1,3,2],"ph":10.0},{"p":"Iain Knox","pts":29,"raw":29,"adj":0.0,"h":[2,2,0,3,2,3,0,2,2,3,3,3,1,0,1,0,1,1],"ph":17.0},{"p":"Gordon McInnes","pts":26,"raw":26,"adj":0.0,"h":[3,2,1,1,2,2,2,1,1,3,1,0,1,1,1,0,3,1],"ph":18.0}],"places":[{"place":1,"players":["Joe Gillan"],"each":18.0,"pts":39.0},{"place":2,"players":["Brian Litterick","Ian Finlay"],"each":9.0,"pts":38.0},{"place":3,"players":[],"each":0.0,"pts":null}],"fund":36.0,"twos_pot":12.0,"twos":[{"player":"Colin McKenzie","hole":4,"par":3},{"player":"David Slack Snr","hole":4,"par":3},{"player":"Joe Gillan","hole":4,"par":3},{"player":"David Slack Snr","hole":17,"par":3}]},{"r":3,"date":"2026-11-21","tee":{"name":"Winter Temp","par":67,"hp":[4,4,3,3,4,4,3,4,4,4,4,3,4,4,4,4,3,4],"si":[3,13,7,17,5,9,15,11,1,4,8,18,12,2,14,6,16,10]},"field":[{"p":"Robert Marshall","pts":31,"raw":31,"adj":0.0,"h":[3,2,0,2,2,2,1,3,2,2,3,2,0,0,1,2,2,2],"ph":5.0},{"p":"Iain Knox","pts":30,"raw":30,"adj":0.0,"h":[3,2,2,2,1,1,1,1,1,2,3,1,1,2,2,3,1,1],"ph":8.0},{"p":"Andrew Howell","pts":29,"raw":28,"adj":1.0,"h":[2,2,1,1,2,0,1,2,2,2,2,1,2,1,2,2,1,2],"ph":2.0},{"p":"Joe Gillan","pts":27,"raw":28,"adj":-1.0,"h":[3,0,2,2,2,1,3,1,2,2,3,1,0,1,1,4,0,0],"ph":6.0},{"p":"Gordon Crae","pts":27,"raw":27,"adj":0.0,"h":[3,1,0,2,2,1,0,2,3,1,1,1,2,3,2,1,1,1],"ph":6.0},{"p":"Colin McKenzie","pts":27,"raw":27,"adj":0.0,"h":[3,2,0,2,2,1,2,1,1,2,0,2,1,1,2,2,1,2],"ph":6.0},{"p":"Brian Litterick","pts":27,"raw":27,"adj":0.0,"h":[4,2,0,1,2,1,0,1,3,3,2,1,1,2,2,2,0,0],"ph":6.0},{"p":"Ben Campbell","pts":26,"raw":26,"adj":0.0,"h":[3,0,0,2,2,0,2,0,3,3,1,1,2,2,1,2,1,1],"ph":4.0},{"p":"David Slack Snr","pts":26,"raw":26,"adj":0.0,"h":[3,1,0,2,2,1,1,1,2,2,1,2,0,2,1,2,2,1],"ph":4.0},{"p":"Craig Dunsmore","pts":24,"raw":24,"adj":0.0,"h":[3,1,0,2,1,0,2,0,3,1,2,1,2,2,1,1,1,1],"ph":4.0},{"p":"Gordon McInnes","pts":21,"raw":21,"adj":0.0,"h":[2,0,1,1,2,0,0,0,2,2,3,2,1,1,1,2,0,1],"ph":8.0},{"p":"John Connor","pts":21,"raw":21,"adj":0.0,"h":[3,2,0,1,1,1,1,0,2,2,2,1,0,2,1,2,0,0],"ph":8.0},{"p":"Douglas McDonald","pts":20,"raw":20,"adj":0.0,"h":[2,1,0,0,1,3,2,0,1,2,2,1,1,0,1,2,0,1],"ph":10.0},{"p":"Ian Finlay","pts":15,"raw":16,"adj":-1.0,"h":[3,2,0,0,1,1,2,1,0,2,0,1,0,0,2,1,0,0],"ph":14.0}],"places":[{"place":1,"players":["Robert Marshall"],"each":21.0,"pts":31.0},{"place":2,"players":["Iain Knox"],"each":12.6,"pts":30.0},{"place":3,"players":["Andrew Howell"],"each":8.4,"pts":29.0}],"fund":42.0,"twos_pot":14.0,"twos":[{"player":"Joe Gillan","hole":7,"par":3}]},{"r":4,"date":"2026-11-28","tee":{"name":"Winter Tees","par":71,"hp":[4,4,4,3,4,4,3,5,4,4,5,4,4,4,4,4,3,4],"si":[3,13,7,17,9,1,11,15,5,6,10,16,2,14,8,12,18,4]},"field":[{"p":"Colin McKenzie","pts":35,"raw":35,"adj":0.0,"h":[2,3,1,1,3,2,3,1,2,2,3,1,1,1,0,3,3,3],"ph":13.0},{"p":"Gordon Crae","pts":35,"raw":35,"adj":0.0,"h":[1,2,2,1,3,3,3,0,3,3,3,1,2,1,2,1,2,2],"ph":12.0},{"p":"Brian Litterick","pts":34,"raw":34,"adj":0.0,"h":[0,3,3,1,0,2,3,0,2,3,3,1,2,1,3,3,1,3],"ph":13.0},{"p":"Craig Dunsmore","pts":32,"raw":31,"adj":1.0,"h":[0,2,2,2,2,2,2,2,1,2,2,2,2,2,2,0,1,3],"ph":9.0},{"p":"Andrew Howell","pts":32,"raw":31,"adj":1.0,"h":[3,2,2,3,2,2,2,1,2,2,1,1,2,2,0,1,1,2],"ph":4.0},{"p":"Ben Campbell","pts":31,"raw":31,"adj":0.0,"h":[2,1,2,2,3,2,2,0,2,2,3,1,2,1,2,2,0,2],"ph":9.0},{"p":"Douglas McDonald","pts":30,"raw":30,"adj":0.0,"h":[1,2,1,3,1,3,1,2,1,2,2,3,1,1,2,1,1,2],"ph":20.0},{"p":"Joe Gillan","pts":29,"raw":30,"adj":-1.0,"h":[2,2,1,1,3,3,3,1,0,3,3,0,0,2,2,2,1,1],"ph":13.0},{"p":"Ian Finlay","pts":29,"raw":29,"adj":0.0,"h":[2,0,3,0,3,3,2,0,2,2,1,2,3,1,2,1,0,2],"ph":29.0},{"p":"Robert Marshall","pts":27,"raw":27,"adj":0.0,"h":[1,0,0,2,2,0,2,1,2,3,3,0,2,2,3,1,2,1],"ph":11.0},{"p":"John Connor","pts":25,"raw":25,"adj":0.0,"h":[2,2,0,1,2,2,2,0,1,2,2,2,2,0,2,0,1,2],"ph":17.0},{"p":"David Slack Snr","pts":24,"raw":24,"adj":0.0,"h":[1,1,3,1,3,2,0,0,1,1,1,2,1,0,1,2,2,2],"ph":9.0}],"places":[{"place":1,"players":["Colin McKenzie","Gordon Crae"],"each":14.4,"pts":35.0},{"place":2,"players":[],"each":0.0,"pts":null},{"place":3,"players":["Brian Litterick"],"each":7.2,"pts":34.0}],"fund":36.0,"twos_pot":12.0,"twos":[{"player":"Andrew Howell","hole":4,"par":3},{"player":"Colin McKenzie","hole":17,"par":3}]}],"counting":6,"next_date":"2026-12-05","league":[{"player":"Brian Litterick","scores":{"2":38,"3":27,"4":34},"played":3,"total":99,"pos":1,"move":1,"start_idx":14.9,"next_idx":14.2,"change":-0.7,"idx_hist":[14.9,14.9,14.3,14.3,14.2],"phcp_next":13.0},{"player":"Andrew Howell","scores":{"2":36,"3":29,"4":32},"played":3,"total":97,"pos":2,"move":0,"start_idx":4.8,"next_idx":4.9,"change":0.1,"idx_hist":[4.8,4.8,4.9,4.9,4.9],"phcp_next":4.0},{"player":"Gordon Crae","scores":{"2":34,"3":27,"4":35},"played":3,"total":96,"pos":3,"move":1,"start_idx":13.4,"next_idx":13.5,"change":0.1,"idx_hist":[13.4,13.4,13.2,13.4,13.5],"phcp_next":12.0},{"player":"Colin McKenzie","scores":{"2":33,"3":27,"4":35},"played":3,"total":95,"pos":4,"move":1,"start_idx":14.8,"next_idx":14.4,"change":-0.4,"idx_hist":[14.8,14.8,14.7,14.8,14.4],"phcp_next":13.0},{"player":"Joe Gillan","scores":{"2":39,"3":27,"4":29},"played":3,"total":95,"pos":4,"move":-3,"start_idx":15.2,"next_idx":14.4,"change":-0.8,"idx_hist":[15.2,15.2,14.4,14.4,14.4],"phcp_next":13.0},{"player":"Craig Dunsmore","scores":{"2":31,"3":24,"4":32},"played":3,"total":87,"pos":6,"move":2,"start_idx":9.2,"next_idx":10.1,"change":0.9,"idx_hist":[9.2,9.2,9.7,10.1,10.1],"phcp_next":9.0},{"player":"Ian Finlay","scores":{"2":38,"3":15,"4":29},"played":3,"total":82,"pos":7,"move":2,"start_idx":31.0,"next_idx":30.5,"change":-0.5,"idx_hist":[31.0,31.0,30.5,30.5,30.5],"phcp_next":29.0},{"player":"David Slack Snr","scores":{"2":30,"3":26,"4":24},"played":3,"total":80,"pos":8,"move":-1,"start_idx":10.3,"next_idx":11.3,"change":1.0,"idx_hist":[10.3,10.3,10.3,10.8,11.3],"phcp_next":10.0},{"player":"John Connor","scores":{"2":31,"3":21,"4":25},"played":3,"total":77,"pos":9,"move":1,"start_idx":18.7,"next_idx":19.1,"change":0.4,"idx_hist":[18.7,18.7,18.6,19.1,19.1],"phcp_next":17.0},{"player":"Iain Knox","scores":{"2":29,"3":30},"played":2,"total":59,"pos":10,"move":-4,"start_idx":17.7,"next_idx":17.9,"change":0.2,"idx_hist":[17.7,17.7,17.6,17.9],"phcp_next":16.0},{"player":"Robert Marshall","scores":{"3":31,"4":27},"played":2,"total":58,"pos":11,"move":2,"start_idx":12.2,"next_idx":12.2,"change":0.0,"idx_hist":[12.2,12.2,12.2,12.2],"phcp_next":11.0},{"player":"Ben Campbell","scores":{"3":26,"4":31},"played":2,"total":57,"pos":12,"move":2,"start_idx":10.8,"next_idx":10.8,"change":0.0,"idx_hist":[10.8,10.8,10.8,10.8],"phcp_next":9.0},{"player":"Douglas McDonald","scores":{"3":20,"4":30},"played":2,"total":50,"pos":13,"move":2,"start_idx":21.4,"next_idx":21.4,"change":0.0,"idx_hist":[21.4,21.4,21.4,21.4],"phcp_next":20.0},{"player":"Gordon McInnes","scores":{"2":26,"3":21},"played":2,"total":47,"pos":14,"move":-3,"start_idx":18.1,"next_idx":18.1,"change":0.0,"idx_hist":[18.1,18.1,18.1,18.1],"phcp_next":16.0},{"player":"Willie Wilkin","scores":{"2":37},"played":1,"total":37,"pos":15,"move":-3,"start_idx":9.5,"next_idx":9.1,"change":-0.4,"idx_hist":[9.5,9.5,9.1],"phcp_next":8.0}],"bbm":{"weeks":[{"r":2,"pot":25.0,"in":["Andrew Howell","Colin McKenzie","Craig Dunsmore","David Slack Snr","Gordon McInnes"],"out":{"players":["Andrew Howell"],"points":19,"each":12.5},"inn":{"players":["Colin McKenzie"],"points":19,"each":12.5}},{"r":3,"pot":30.0,"in":["Robert Marshall","Andrew Howell","Colin McKenzie","David Slack Snr","Craig Dunsmore","Gordon McInnes"],"out":{"players":["Robert Marshall"],"points":17,"each":15.0},"inn":{"players":["Andrew Howell"],"points":16,"each":15.0}},{"r":4,"pot":25.0,"in":["Colin McKenzie","Andrew Howell","Craig Dunsmore","Robert Marshall","David Slack Snr"],"out":{"players":["Andrew Howell"],"points":19,"each":12.5},"inn":{"players":["Colin McKenzie","Robert Marshall"],"points":17,"each":6.25}}],"table":[{"player":"Andrew Howell","weeks":3,"paid":15.0,"won":40.0,"halves":3,"net":25.0},{"player":"Robert Marshall","weeks":2,"paid":10.0,"won":21.25,"halves":2,"net":11.25},{"player":"Colin McKenzie","weeks":3,"paid":15.0,"won":18.75,"halves":2,"net":3.75},{"player":"Gordon McInnes","weeks":2,"paid":10.0,"won":0.0,"halves":0,"net":-10.0},{"player":"Craig Dunsmore","weeks":3,"paid":15.0,"won":0.0,"halves":0,"net":-15.0},{"player":"David Slack Snr","weeks":3,"paid":15.0,"won":0.0,"halves":0,"net":-15.0}]}}</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(x,d=1)=>(Math.round(x*10**d)/10**d).toFixed(d);
+const money=x=>'£'+(Math.abs(x)%1?Math.abs(x).toFixed(2):Math.abs(x).toFixed(0));
+const sum=a=>a.reduce((s,x)=>s+x,0),avg=a=>a.length?sum(a)/a.length:0;
+const dateS=s=>new Date(s+'T12:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+const R=D.rounds, RN=R.map(r=>r.r), last=R[R.length-1];
+const players=D.league.map(p=>p.player);
+const L=Object.fromEntries(D.league.map(p=>[p.player,p]));
+const pcls=v=>'p'+Math.min(4,Math.max(0,v));
+
+// every card, with rank, gross where knowable, streaks
+const strokes=(ph,si)=>{ph=Math.round(ph);const b=Math.floor(ph/18),rem=ph-18*b;return b+(si<=rem?1:0)};
+const run=(h,ok)=>{let best=0,bs=-1,c=0;h.forEach((v,i)=>{if(ok(v)){c++;if(c>best){best=c;bs=i-c+1}}else c=0});return{len:best,start:bs}};
+const cards=[];
+R.forEach(r=>{const pts=r.field.map(f=>f.pts);r.avg=avg(pts);r.best=Math.max(...pts);
+  r.field.forEach(f=>{const c={r:r.r,round:r,p:f.p,pts:f.pts,raw:f.raw,adj:f.adj,h:f.h,ph:f.ph,rank:1+pts.filter(x=>x>f.pts).length,
+    out:sum(f.h.slice(0,9)),inn:sum(f.h.slice(9))};
+    c.gross=f.h.map((v,i)=>v>0?r.tee.hp[i]+strokes(f.ph,r.tee.si[i])+2-v:null);
+    c.scoreRun=run(f.h,v=>v>0);c.parRun=run(f.h,v=>v>=2);c.blobs=f.h.filter(v=>v==0).length;c.nb=f.h.filter(v=>v>=3).length;
+    cards.push(c)})});
+const cardsOf=p=>cards.filter(c=>c.p==p);
+const holeAvg=[...Array(18)].map((_,i)=>avg(cards.map(c=>c.h[i])));
+const twosOf=p=>R.flatMap(r=>r.twos.filter(t=>t.player==p).map(t=>({...t,r:r.r})));
+const sweepOf=p=>sum(R.flatMap(r=>r.places.filter(x=>x.players.includes(p)).map(x=>x.each)));
+const twoMoney=p=>sum(R.map(r=>r.twos.length?r.twos_pot/r.twos.length*r.twos.filter(t=>t.player==p).length:0));
+const bbmRow=p=>D.bbm.table.find(t=>t.player==p);
+const names=a=>a.map(esc).join(' &amp; ');
+const pbtn=p=>`<button data-p="${esc(p)}">${esc(p)}</button>`;
+
+// tooltip
+const tip=$('tip');
+const showTip=(e,html)=>{tip.innerHTML=html;tip.style.opacity=1;const x=Math.min(e.clientX+14,innerWidth-250);tip.style.left=x+'px';tip.style.top=(e.clientY+16)+'px'};
+const hideTip=()=>tip.style.opacity=0;
+document.addEventListener('pointerover',e=>{const t=e.target.closest('[data-tip]');if(t)showTip(e,t.dataset.tip)});
+document.addEventListener('pointermove',e=>{const t=e.target.closest('[data-tip]');if(t)showTip(e,t.dataset.tip);else hideTip()});
+document.addEventListener('pointerleave',hideTip);
+
+// hero facts + board
+$('facts').innerHTML=[[RN.length,'rounds played'],[players.length,'players'],[cards.length,'cards in'],[D.counting,'best rounds count']].map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+const n=RN.length;
+const head=`<div class="board-head cols" style="--n:${n}" role="row"><span role="columnheader">Pos</span><span role="columnheader">Player</span>${RN.map(r=>`<span role="columnheader" style="text-align:center">R${r}</span>`).join('')}<span role="columnheader" style="text-align:center">Total</span><span class="hide-s" role="columnheader" style="text-align:center">Move</span><span class="hide-s" role="columnheader" style="text-align:center">Index</span></div>`;
+$('board').innerHTML=head+D.league.map((p,i)=>{
+  const tied=D.league.filter(q=>q.pos==p.pos).length>1;
+  const cells=RN.map((r,k)=>{const v=p.scores[r];const rr=R[k];const win=v!=null&&v==rr.best;
+    return `<div class="slat${win?' red':v==null?' dim':''}" role="cell" ${v!=null?`data-tip="Round ${r}: ${v} pts${win?', top score':''}"`:''}><span class="flip" style="--d:${i+k}">${v==null?'–':v}</span></div>`}).join('');
+  const mv=p.move>0?`<span class="mv up">&#9650;${p.move}</span>`:p.move<0?`<span class="mv dn">&#9660;${-p.move}</span>`:'<span class="mv">–</span>';
+  return `<div class="brow cols" style="--n:${n}" role="row" tabindex="0" data-p="${esc(p.player)}" aria-label="${esc(p.player)}, ${p.total} points">
+  <div class="slat" role="cell"><span class="flip" style="--d:${i}">${tied?'T':''}${p.pos}</span></div>
+  <div class="slat name" role="cell">${(()=>{const w=p.player.split(" ");return `<span class="fn">${esc(w[0])}</span><span class="in">${esc(w[0][0])}.</span> ${esc(w.slice(1).join(" "))}`})()}</div>${cells}
+  <div class="slat tot" role="cell"><span class="flip" style="--d:${i+n+1}">${p.total}</span></div>
+  <div class="slat hide-s" role="cell">${mv}</div><div class="slat hide-s" role="cell" style="font-size:20px">${fmt(p.next_idx)}</div></div>`}).join('');
+$('boardnote').textContent=`After round ${last.r} on ${dateS(last.date)}. Best ${D.counting} rounds count. Red is the top score of the day. Index is what each player takes into ${dateS(D.next_date)}. Click a name to see their page.`;
+
+// player page
+let sel=players[0];
+try{const s=localStorage.getItem('ha-player');if(s&&L[s])sel=s}catch(e){}
+$('psel').innerHTML=players.map(p=>`<option>${esc(p)}</option>`).join('');
+$('ha').innerHTML=$('hb').innerHTML=$('psel').innerHTML;
+$('ha').value=players[0];$('hb').value=players[1];
+
+function pick(p,go){sel=p;try{localStorage.setItem('ha-player',p)}catch(e){}
+  document.querySelectorAll('.brow').forEach(b=>b.classList.toggle('sel',b.dataset.p==p));
+  $('psel').value=p;drawPlayer();if(go)$('player').scrollIntoView()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){pick(b.dataset.p,true)}});
+document.addEventListener('keydown',e=>{const b=e.target.closest('.brow');if(b&&(e.key=='Enter'||e.key==' ')){e.preventDefault();pick(b.dataset.p,true)}});
+$('psel').onchange=e=>pick(e.target.value);
+$('prev').onclick=()=>pick(players[(players.indexOf(sel)-1+players.length)%players.length]);
+$('next').onclick=()=>pick(players[(players.indexOf(sel)+1)%players.length]);
+
+const ord=k=>k+(['th','st','nd','rd'][(k%100>10&&k%100<14)?0:k%10]||'th');
+function drawPlayer(){
+  const p=sel,lg=L[p],cs=cardsOf(p);
+  $('pname').textContent=p;
+  const tied=D.league.filter(q=>q.pos==lg.pos).length>1;
+  $('ppos').textContent=(tied?'Joint ':'')+ord(lg.pos)+' in the table';
+  if(!cs.length){$('pline').textContent='No cards in yet this season.';}
+  const best=cs.reduce((a,c)=>!a||c.pts>a.pts?c:a,null);
+  const sr=cs.reduce((a,c)=>!a||c.scoreRun.len>a.scoreRun.len?c:a,null);
+  const pr=cs.reduce((a,c)=>!a||c.parRun.len>a.parRun.len?c:a,null);
+  const blobs=sum(cs.map(c=>c.blobs)),holes=cs.length*18;
+  const gp=cs.flatMap(c=>c.gross.map((g,i)=>g!=null&&g<=c.round.tee.hp[i]?1:0));
+  const won=sweepOf(p)+twoMoney(p),bb=bbmRow(p);
+  const wins=cs.filter(c=>c.rank==1).length;
+  if(cs.length)$('pline').textContent=`${lg.total} points from ${lg.played} round${lg.played>1?'s':''}. Finished ${cs.map(c=>ord(c.rank)+' in R'+c.r).join(', ')}.${wins?` ${wins} round win${wins>1?'s':''}.`:''}`;
+  const st=[
+    [cs.length?fmt(avg(cs.map(c=>c.pts))):'–','average points a round'],
+    [best?best.pts:'–',best?`best round (R${best.r}, ${dateS(best.round.date)})`:'best round'],
+    [fmt(lg.next_idx),`index now, ${lg.change<0?'down':lg.change>0?'up':'level'} ${lg.change?fmt(Math.abs(lg.change))+' ':''}from ${fmt(lg.start_idx)}`],
+    [sr?sr.scoreRun.len:'–','longest run of holes without a blob'],
+    [pr?pr.parRun.len:'–','longest run of net pars or better'],
+    [holes?Math.round(blobs/holes*100)+'%':'–',`of holes blobbed (${blobs} of ${holes})`],
+    [sum(gp),'gross pars or better'],
+    [money(won),`sweep and twos won${bb?`; BBM ${bb.net<0?'down':'up'} ${money(bb.net)}`:''}`]];
+  $('pstrip').innerHTML=st.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+  drawRounds();drawHoleDiff();drawCard();drawMix();drawIdx();
+}
+
+// charts
+const obs=new ResizeObserver(es=>es.forEach(e=>e.target._draw&&e.target._draw()));
+function chart(svg,fn){svg._draw=()=>fn(svg,svg.clientWidth,svg.clientHeight);obs.observe(svg);svg._draw()}
+function drawRounds(){chart($('roundsvg'),(s,W,H)=>{
+  const cs=cardsOf(sel),m={l:34,r:16,t:16,b:28};
+  const vals=[...R.map(r=>r.best),...R.map(r=>r.avg),...cs.map(c=>c.pts)];
+  const lo=Math.floor((Math.min(...vals)-3)/5)*5,hi=Math.ceil((Math.max(...vals)+2)/5)*5;
+  const x=i=>m.l+(R.length==1?(W-m.l-m.r)/2:i*(W-m.l-m.r)/(R.length-1)),y=v=>m.t+(hi-v)/(hi-lo)*(H-m.t-m.b);
+  let g='';for(let v=lo;v<=hi;v+=5)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${m.l-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--muted)">${v}</text>`;
+  R.forEach((r,i)=>g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="13" fill="var(--muted)">R${r.r} ${W>420?dateS(r.date):''}</text>`);
+  g+=`<polyline fill="none" stroke="var(--field)" stroke-width="2" stroke-dasharray="5 4" points="${R.map((r,i)=>x(i)+','+y(r.avg)).join(' ')}"/>`;
+  R.forEach((r,i)=>g+=`<circle cx="${x(i)}" cy="${y(r.best)}" r="6" fill="var(--win)" stroke="var(--paper)" stroke-width="2" data-tip="R${r.r} winning score: ${r.best}"/><circle cx="${x(i)}" cy="${y(r.avg)}" r="10" fill="transparent" data-tip="R${r.r} field average: ${fmt(r.avg)}"/>`);
+  let seg=[];const segs=[];R.forEach((r,i)=>{const c=cs.find(c=>c.r==r.r);if(c)seg.push(x(i)+','+y(c.pts));else{if(seg.length)segs.push(seg);seg=[]}});if(seg.length)segs.push(seg);
+  segs.forEach(sg=>g+=`<polyline fill="none" stroke="var(--red)" stroke-width="3" stroke-linejoin="round" points="${sg.join(' ')}"/>`);
+  R.forEach((r,i)=>{const c=cs.find(c=>c.r==r.r);if(c)g+=`<circle cx="${x(i)}" cy="${y(c.pts)}" r="7" fill="var(--red)" stroke="var(--paper)" stroke-width="2" data-tip="${esc(sel)}, R${r.r}: ${c.pts} pts, ${ord(c.rank)} of ${r.field.length}${c.adj?` (${c.adj>0?'+':''}${c.adj} adjustment)`:''}"/><text x="${x(i)+11}" y="${y(c.pts)+5}" font-size="15" font-weight="700" fill="var(--ink)" font-family="Barlow Condensed,Arial Narrow,sans-serif">${c.pts}</text>`});
+  s.innerHTML=g})}
+function drawHoleDiff(){chart($('holesvg'),(s,W,H)=>{
+  const cs=cardsOf(sel),m={l:30,r:6,t:12,b:24};
+  const d=holeAvg.map((a,i)=>cs.length?avg(cs.map(c=>c.h[i]))-a:0);
+  const mx=Math.max(1,Math.ceil(Math.max(...d.map(Math.abs))*2)/2);
+  const bw=(W-m.l-m.r)/18,y=v=>m.t+(mx-v)/(2*mx)*(H-m.t-m.b);
+  let g=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(0)}" y2="${y(0)}" stroke="var(--ink)"/>`;
+  [mx,-mx].forEach(v=>g+=`<text x="${m.l-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--muted)">${v>0?'+':''}${v}</text><line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/>`);
+  d.forEach((v,i)=>{const x0=m.l+i*bw+2,w=Math.max(2,bw-4),y0=Math.min(y(0),y(v)),h=Math.max(2,Math.abs(y(v)-y(0)));
+    const mine=cs.length?avg(cs.map(c=>c.h[i])):0;
+    g+=`<rect x="${x0}" y="${y0}" width="${w}" height="${h}" rx="3" fill="${v>=0?'var(--p3)':'var(--p0)'}"/><rect x="${m.l+i*bw}" y="${m.t}" width="${bw}" height="${H-m.t-m.b}" fill="transparent" data-tip="Hole ${i+1}: ${fmt(mine,2)} pts a time, field ${fmt(holeAvg[i],2)} (${v>=0?'+':''}${fmt(v,2)})"/>`;
+    if(W>380||i%2==0)g+=`<text x="${m.l+i*bw+bw/2}" y="${H-6}" text-anchor="middle" font-size="12" fill="var(--muted)">${i+1}</text>`});
+  s.innerHTML=g;
+  const order=d.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]);
+  $('pcall').innerHTML=cs.length?`<div><b>Hole ${order[0][1]+1}</b><span>Favourite: ${fmt(order[0][0]+holeAvg[order[0][1]],2)} pts a visit, ${order[0][0]>=0?'+':''}${fmt(order[0][0],2)} on the field</span></div><div><b>Hole ${order[17][1]+1}</b><span>Nemesis: ${fmt(order[17][0]+holeAvg[order[17][1]],2)} pts a visit, ${fmt(order[17][0],2)} on the field</span></div>`:''})}
+function drawCard(){
+  const cs=cardsOf(sel);
+  const hdr=`<tr><th></th>${[...Array(18)].map((_,i)=>`<th>${i+1}</th>`).join('')}<th>Out</th><th>In</th><th>Pts</th></tr>`;
+  $('pcard').innerHTML=hdr+cs.map(c=>{const s=c.scoreRun;
+    return `<tr><td class="lab">R${c.r}</td>${c.h.map((v,i)=>{const g=c.gross[i],par=c.round.tee.hp[i];
+      return `<td class="${pcls(v)}${i>=s.start&&i<s.start+s.len?' st':''}" data-tip="R${c.r} hole ${i+1} (par ${par}, SI ${c.round.tee.si[i]}): ${v} pt${v==1?'':'s'}${g!=null?`, gross ${g}`:', no score'}">${v}</td>`}).join('')}
+      <td class="tot">${c.out}</td><td class="tot">${c.inn}</td><td class="tot big"${c.adj?` data-tip="${c.raw} on the card, ${c.adj>0?'+':''}${c.adj} shot adjustment"`:''}>${c.pts}</td></tr>`}).join('');
+  $('pkey').innerHTML=[0,1,2,3,4].map(v=>`<span><i class="p${v}"></i>${v==4?'4+':v} pt${v==1?'':'s'}</span>`).join('');
+}
+function drawMix(){
+  const hs=cardsOf(sel).flatMap(c=>c.h),tot=hs.length||1;
+  const k=[0,1,2,3,4].map(v=>hs.filter(x=>v==4?x>=4:x==v).length);
+  $('pmix').innerHTML=k.map((c,v)=>c?`<div class="p${v}" style="flex:${c}" data-tip="${c} hole${c>1?'s':''} on ${v==4?'4+':v} (${Math.round(c/tot*100)}%)">${c/tot>.06?c:''}</div>`:'').join('');
+  $('pmixkey').innerHTML=['Blob','1 pt','Net par','Net birdie','Net eagle+'].map((t,v)=>`<span><i class="p${v}"></i>${t}: ${k[v]}</span>`).join('');
+}
+function drawIdx(){chart($('idxsvg'),(s,W,H)=>{
+  const h=L[sel].idx_hist,m={l:38,r:40,t:14,b:24};
+  const lo=Math.floor(Math.min(...h)-.5),hi=Math.ceil(Math.max(...h)+.5);
+  const x=i=>m.l+i*(W-m.l-m.r)/(h.length-1),y=v=>m.t+(hi-v)/(hi-lo||1)*(H-m.t-m.b);
+  let g=`<text x="${m.l-8}" y="${y(hi)+4}" text-anchor="end" font-size="12" fill="var(--muted)">${hi}</text><text x="${m.l-8}" y="${y(lo)+4}" text-anchor="end" font-size="12" fill="var(--muted)">${lo}</text><line x1="${m.l}" x2="${W-m.r}" y1="${y(lo)}" y2="${y(lo)}" stroke="var(--rule)"/>`;
+  let d='';h.forEach((v,i)=>{d+=i?` H${x(i)} V${y(v)}`:`M${x(0)} ${y(v)}`});
+  g+=`<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5"/>`;
+  h.forEach((v,i)=>{g+=`<circle cx="${x(i)}" cy="${y(v)}" r="5" fill="var(--paper)" stroke="var(--ink)" stroke-width="2" data-tip="Going into round ${i+1}: ${fmt(v)}"/><text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="12" fill="var(--muted)">R${i+1}</text>`});
+  g+=`<text x="${x(h.length-1)+9}" y="${y(h[h.length-1])+5}" font-size="16" font-weight="700" font-family="Barlow Condensed,Arial Narrow,sans-serif" fill="var(--ink)">${fmt(h[h.length-1])}</text>`;
+  s.innerHTML=g})}
+
+// holes section
+const hardest=holeAvg.map((a,i)=>[a,i]).sort((a,b)=>a[0]-b[0]);
+const blobPct=i=>cards.filter(c=>c.h[i]==0).length/cards.length*100;
+const parsOf=i=>[...new Set(R.map(r=>r.tee.hp[i]))].join(' or ');
+$('holelede').textContent=`Average Stableford points per hole across all ${cards.length} cards. The hardest so far is hole ${hardest[0][1]+1} at ${fmt(hardest[0][0],2)} points a visit; the kindest is hole ${hardest[17][1]+1} at ${fmt(hardest[17][0],2)}. Pick a hole to see who owns it.`;
+const tsi=last.tee.si;
+$('course').innerHTML=holeAvg.map((a,i)=>{const rk=hardest.findIndex(h=>h[1]==i)+1;
+  return `<button class="hole" data-h="${i}" aria-label="Hole ${i+1}" data-tip="Hole ${i+1}: ${fmt(a,2)} pts average, ${Math.round(blobPct(i))}% blobs. Plays as the ${ord(rk)} hardest; stroke index ${tsi[i]} on ${esc(last.tee.name)}.">
+  <span class="bar"><i class="${a<1.5?'lo':''}" style="height:${a/3*100}%"></i></span><span class="n">${i+1}</span><small>${fmt(a,2)}</small><small>SI ${tsi[i]}</small></button>`}).join('');
+let hsel=hardest[0][1];
+function drawHole(){
+  document.querySelectorAll('.hole').forEach(b=>b.classList.toggle('on',+b.dataset.h==hsel));
+  const i=hsel,vals=cards.map(c=>c.h[i]),k=[0,1,2,3,4].map(v=>vals.filter(x=>v==4?x>=4:x==v).length);
+  const byP=players.map(p=>{const cs=cardsOf(p);return{p,n:cs.length,a:cs.length?avg(cs.map(c=>c.h[i])):null}}).filter(x=>x.n).sort((a,b)=>b.a-a.a);
+  const tw=R.flatMap(r=>r.twos.filter(t=>t.hole==i+1).map(t=>`${esc(t.player)} (R${r.r})`));
+  const rk=hardest.findIndex(h=>h[1]==i)+1;
+  $('hdetail').innerHTML=`<div><h3>Hole ${i+1}</h3><p>Par ${parsOf(i)} depending on the tees, stroke index ${tsi[i]}. It's played as the ${ord(rk)} hardest hole so far, with the field averaging ${fmt(holeAvg[i],2)} points and blobbing it ${Math.round(blobPct(i))}% of the time.${tw.length?` Twos: ${tw.join(', ')}.`:''}</p>
+    <div class="mix">${k.map((c,v)=>c?`<div class="p${v}" style="flex:${c}" data-tip="${c} card${c>1?'s':''} on ${v==4?'4+':v}">${c}</div>`:'').join('')}</div>
+    <div class="legend">${['Blob','1 pt','Net par','Net birdie','Net eagle+'].map((t,v)=>`<span><i class="p${v}"></i>${t}</span>`).join('')}</div></div>
+    <div><h3>Who owns it</h3><div class="rows">${byP.map(x=>`<div class="r">${pbtn(x.p)}<div class="tr"><i style="width:${x.a/4*100}%" class="${x.a<1?'neg':''}"></i></div><b data-tip="${x.n} visit${x.n>1?'s':''}">${fmt(x.a,2)}</b></div>`).join('')}</div></div>`}
+$('course').addEventListener('click',e=>{const b=e.target.closest('.hole');if(b){hsel=+b.dataset.h;drawHole()}});
+
+// rounds section
+let rsel=last.r;
+$('rtabs').innerHTML=R.map(r=>`<button class="tab" role="tab" data-r="${r.r}">R${r.r}, ${dateS(r.date)}</button>`).join('');
+$('rtabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b){rsel=+b.dataset.r;drawRound()}});
+function drawRound(){
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',+b.dataset.r==rsel));
+  const r=R.find(x=>x.r==rsel),cs=cards.filter(c=>c.r==rsel).sort((a,b)=>b.pts-a.pts||b.inn-a.inn);
+  const prize=p=>{const s=r.places.filter(x=>x.players.includes(p)).reduce((a,x)=>a+x.each,0)+(r.twos.length?r.twos_pot/r.twos.length*r.twos.filter(t=>t.player==p).length:0);return s?money(s):''};
+  const bw=D.bbm.weeks.find(w=>w.r==rsel);
+  const win=r.places[0];
+  $('rsum').innerHTML=`<span><b>${names(win.players)}</b> won on ${win.pts}</span><span>${r.field.length} players off the ${esc(r.tee.name)} (par ${r.tee.par})</span><span>Field average ${fmt(r.avg)}</span><span>Twos: ${r.twos.length?r.twos.map(t=>`${esc(t.player)} on ${t.hole}`).join(', '):'none'}</span>${bw?`<span>BBM (£${bw.pot} pot): front 9 ${names(bw.out.players)}, back 9 ${names(bw.inn.players)}</span>`:''}`;
+  $('rcard').innerHTML=`<tr><th></th><th></th>${[...Array(18)].map((_,i)=>`<th>${i+1}</th>`).join('')}<th>Out</th><th>In</th><th>Pts</th><th>Won</th></tr>`+
+   `<tr><td class="lab" style="color:var(--muted)">Par</td><td></td>${r.tee.hp.map(v=>`<td style="color:var(--muted);font-size:15px">${v}</td>`).join('')}<td></td><td></td><td></td><td></td></tr>`+
+   cs.map(c=>`<tr><td class="lab" style="color:var(--muted)">${c.rank}</td><td class="lab">${pbtn(c.p).replace('<button','<button style="all:unset;cursor:pointer;font-weight:600"')}</td>${c.h.map((v,i)=>`<td class="${pcls(v)}" data-tip="${esc(c.p)}, hole ${i+1}: ${v} pt${v==1?'':'s'}${c.gross[i]!=null?`, gross ${c.gross[i]}`:''}">${v}</td>`).join('')}<td class="tot">${c.out}</td><td class="tot">${c.inn}</td><td class="tot big">${c.pts}</td><td class="tot" style="font-size:16px">${prize(c.p)}</td></tr>`).join('');
+}
+
+// head to head
+function drawH2H(){
+  const a=$('ha').value,b=$('hb').value;
+  if(a==b){$('hout').innerHTML='<p class="lede">Pick two different players.</p>';return}
+  let W=0,H=0,Lo=0,lines=[];
+  R.forEach(r=>{const ca=cards.find(c=>c.r==r.r&&c.p==a),cb=cards.find(c=>c.r==r.r&&c.p==b);if(!ca||!cb)return;
+    let w=0,l=0,h=0;ca.h.forEach((v,i)=>{if(v>cb.h[i])w++;else if(v<cb.h[i])l++;else h++});W+=w;Lo+=l;H+=h;
+    lines.push(`<div class="r"><span>R${r.r}, ${dateS(r.date)}</span><span>${esc(a)} ${ca.pts}, ${esc(b)} ${cb.pts}</span><b>${w>l?esc(a.split(' ')[0])+' '+(w-l)+' up':l>w?esc(b.split(' ')[0])+' '+(l-w)+' up':'All square'}</b></div>`)});
+  if(!lines.length){$('hout').innerHTML=`<p class="lede">${esc(a)} and ${esc(b)} haven't played on the same Saturday yet.</p>`;return}
+  const t=W+H+Lo,diff=W-Lo;
+  const verdict=diff>0?`${esc(a)} leads by ${diff} hole${diff>1?'s':''}`:diff<0?`${esc(b)} leads by ${-diff} hole${diff<-1?'s':''}`:'Dead level';
+  $('hout').innerHTML=`<div class="verdict">${verdict}</div><p class="lede">Over ${lines.length} Saturday${lines.length>1?'s':''} and ${t} holes together.</p>
+  <div class="tug"><div class="a" style="flex:${W||.01}">${W}</div><div class="h" style="flex:${H||.01}">${H}</div><div class="b" style="flex:${Lo||.01}">${Lo}</div></div>
+  <div class="tugl"><span>${esc(a)} won</span><span>halved</span><span>${esc(b)} won</span></div>
+  <div class="rows" style="margin-top:18px">${lines.join('').replace(/class="r"/g,'class="r" style="grid-template-columns:minmax(0,9em) minmax(0,1fr) auto"')}</div>`}
+$('ha').onchange=$('hb').onchange=drawH2H;
+
+// records
+const top=(arr,f)=>{const m=Math.max(...arr.map(f));return{v:m,who:arr.filter(x=>f(x)==m)}};
+const cw=x=>x.who.map(c=>`${pbtn(c.p)} (R${c.r})`).join(', ');
+const sr=top(cards,c=>c.scoreRun.len),pr=top(cards,c=>c.parRun.len),br=top(cards,c=>c.pts),nb=top(cards,c=>c.nb),bl=top(cards,c=>c.blobs);
+const nine=top(cards.flatMap(c=>[{...c,v:c.out,half:'front'},{...c,v:c.inn,half:'back'}]),c=>c.v);
+const idxd=D.league.filter(p=>p.played).reduce((a,p)=>p.change<a.change?p:a);
+const steady=D.league.filter(p=>p.played>=2).map(p=>{const v=Object.values(p.scores);const m=avg(v);return{p:p.player,sd:Math.sqrt(avg(v.map(x=>(x-m)**2)))}}).sort((a,b)=>a.sd-b.sd)[0];
+const twc={};R.forEach(r=>r.twos.forEach(t=>twc[t.player]=(twc[t.player]||0)+1));
+const twl=Object.entries(twc).sort((a,b)=>b[1]-a[1]);
+const bbmTop=D.bbm.table[0];
+const aw=[
+  ['Best round',br.v,'pts',cw(br)],
+  ['Best nine',nine.v,'pts',nine.who.map(c=>`${pbtn(c.p)} (${c.half} 9, R${c.r})`).join(', ')],
+  ['Longest run without a blob',sr.v,'holes',cw(sr)],
+  ['Longest run of net pars or better',pr.v,'holes',cw(pr)],
+  ['Most net birdies in a round',nb.v,'',cw(nb)],
+  ['Biggest index fall',fmt(-idxd.change),'',`${pbtn(idxd.player)}, ${fmt(idxd.start_idx)} down to ${fmt(idxd.next_idx)}`],
+  ['Mr Consistent',fmt(steady?steady.sd:0),'pts',steady?`${pbtn(steady.p)}: the smallest swing between rounds (standard deviation, 2+ rounds)`:''],
+  ['Twos club',sum(Object.values(twc)),'twos',twl.map(([p,k])=>`${pbtn(p)}${k>1?' x'+k:''}`).join(', ')],
+  ['Most blobs in a round',bl.v,'',cw(bl)+'. Someone has to.'],
+  ['BBM top earner',money(bbmTop.won),'',`${pbtn(bbmTop.player)}, ${bbmTop.halves} nine${bbmTop.halves>1?'s':''} won from ${bbmTop.weeks} week${bbmTop.weeks>1?'s':''} in`]];
+$('awards').innerHTML=aw.map(([h,v,u,t])=>`<div class="award"><h3>${h}</h3><div class="v">${v}${u?`<small>${u}</small>`:''}</div><p>${t}</p></div>`).join('');
+
+// money
+const mrows=players.map(p=>{const sw=sweepOf(p),tw=twoMoney(p),bb=bbmRow(p);return{p,sw,tw,tot:sw+tw,bb}}).sort((a,b)=>b.tot-a.tot||(b.bb?b.bb.net:0)-(a.bb?a.bb.net:0));
+const mmax=Math.max(1,...mrows.map(r=>r.tot));
+$('mtable').innerHTML=`<tr><th>Player</th><th>Sweep</th><th>Twos</th><th>Total</th><th class="barc"></th><th>BBM won</th><th>BBM net</th></tr>`+mrows.map(r=>`<tr><td>${pbtn(r.p).replace('<button','<button style="all:unset;cursor:pointer;font-weight:600"')}</td><td>${r.sw?money(r.sw):'–'}</td><td>${r.tw?money(r.tw):'–'}</td><td><b>${r.tot?money(r.tot):'–'}</b></td><td class="barc"><div class="mbar" style="width:${r.tot/mmax*100}%"></div></td><td>${r.bb?money(r.bb.won):'–'}</td><td class="${r.bb&&r.bb.net<0?'neg':''}">${r.bb?(r.bb.net<0?'-':r.bb.net>0?'+':'')+money(r.bb.net):'–'}</td></tr>`).join('');
+
+$('foot').innerHTML=`<p>Scores from the club system (competition 81714); points, handicaps and prizes worked out exactly as Gordon's master spreadsheet does. Hole stats use the points on the card; round totals include any shot adjustment. Gross scores are worked back from points and the playing handicap, so a blob has no gross. Updated after round ${last.r}, ${dateS(last.date)}.</p>`;
+
+pick(sel);drawHole();drawRound();drawH2H();
+}
+</script>
+</body>
+</html>
