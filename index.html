@@ -180,6 +180,15 @@ footer{color:var(--onpine2);font-size:14px}
 .anim .rdot,.anim .rname{opacity:0;animation:fade .4s forwards;animation-delay:calc(var(--i)*80ms + 1.1s)}
 @keyframes draw{to{stroke-dashoffset:0}}@keyframes fade{to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.anim .rl,.anim .rdot,.anim .rname{animation:none;opacity:1;stroke-dashoffset:0}}
+/* heatmap */
+.hm td{width:40px;height:34px;font-size:15px}
+.hm td.lab{position:sticky;left:0;z-index:1;background:var(--paper);padding-right:10px}
+.hm td.lab button{all:unset;cursor:pointer;font-weight:600}
+.hm tr.me td.lab button{color:var(--red)}
+.hm th button{all:unset;cursor:pointer;padding:4px 6px;border-radius:4px}
+.hm th button:hover,.hm th button.on{background:var(--ink);color:var(--paper)}
+.hm th button:focus-visible{outline:3px solid var(--gorse)}
+.n1{background:light-dark(#f3c6bf,#5c2e29);color:var(--ink)}
 /* badges */
 .badges{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:16px 10px}
 .badge{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
@@ -254,6 +263,10 @@ footer{color:var(--onpine2);font-size:14px}
   <p class="lede" id="holelede"></p>
   <div class="scroll"><div class="course" id="course"></div></div>
   <div class="detail" id="hdetail"></div>
+  <div class="panel" style="margin-top:40px"><h3>Everyone v every hole</h3><p class="sub" id="hmsub"></p>
+    <div class="tabs" id="hmtabs" role="tablist"><button class="tab" role="tab" data-m="avg" aria-selected="true">Average points</button><button class="tab" role="tab" data-m="diff" aria-selected="false">Against the field</button></div>
+    <div class="scroll"><table class="card hm" id="heat"></table></div>
+    <div class="legend" id="hmkey"></div></div>
 </div></section>
 
 <section class="band paper" id="rounds" style="border-top:1px solid var(--rule)"><div class="wrap">
@@ -385,7 +398,7 @@ function drawPlayer(){
     [sum(gp),'gross pars or better'],
     [money(won),`sweep and twos won${bb?`; BBM ${bb.net<0?'down':'up'} ${money(bb.net)}`:''}`]];
   $('pstrip').innerHTML=st.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
-  drawRounds();drawHoleDiff();drawCard();drawMix();drawIdx();drawBadges();drawDream();if(typeof drawRace=='function')drawRace();
+  drawRounds();drawHoleDiff();drawCard();drawMix();drawIdx();drawBadges();drawDream();if(typeof drawHeat=='function')drawHeat();if(typeof drawRace=='function')drawRace();
 }
 
 // charts
@@ -533,7 +546,25 @@ function drawHole(){
     <div class="mix">${k.map((c,v)=>c?`<div class="p${v}" style="flex:${c}" data-tip="${c} card${c>1?'s':''} on ${v==4?'4+':v}">${c}</div>`:'').join('')}</div>
     <div class="legend">${['Blob','1 pt','Net par','Net birdie','Net eagle+'].map((t,v)=>`<span><i class="p${v}"></i>${t}</span>`).join('')}</div></div>
     <div><h3>Who owns it</h3><div class="rows">${byP.map(x=>`<div class="r">${pbtn(x.p)}<div class="tr"><i style="width:${x.a/4*100}%" class="${x.a<1?'neg':''}"></i></div><b data-tip="${x.n} visit${x.n>1?'s':''}">${fmt(x.a,2)}</b></div>`).join('')}</div></div>`}
-$('course').addEventListener('click',e=>{const b=e.target.closest('.hole');if(b){hsel=+b.dataset.h;drawHole()}});
+$('course').addEventListener('click',e=>{const b=e.target.closest('.hole');if(b){hsel=+b.dataset.h;drawHole();drawHeat()}});
+
+// season heatmap
+let hm='avg';
+const hmCls=v=>hm=='avg'?'p'+(v<1?0:v<1.6?1:v<2.2?2:v<2.8?3:4):(v<=-.75?'p0':v<-.25?'n1':v<.25?'p1':v<.75?'p2':'p3');
+const sgn=v=>{const r=Math.round(v*10)/10;return (r>0?'+':r<0?'−':'')+fmt(Math.abs(r))};
+function drawHeat(){
+  const rows=players.map(p=>{const cs=cardsOf(p);return{p,n:cs.length,a:[...Array(18)].map((_,i)=>cs.length?avg(cs.map(c=>c.h[i])):0)}}).filter(r=>r.n);
+  const fAll=avg(holeAvg);
+  document.querySelectorAll('#hmtabs .tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.m==hm));
+  $('hmsub').textContent=hm=='avg'?'Each player\'s average points on every hole this season. Players with only one or two rounds are a small sample.':'Each player\'s average on every hole minus the field\'s average there. Green is better than the field, red is worse.';
+  const cell=(p,v,i,n)=>{const d=v-holeAvg[i];return `<td class="${hmCls(hm=='avg'?v:d)}" data-tip="${esc(p)}, hole ${i+1}: ${fmt(v,2)} pts a visit over ${n} round${n>1?'s':''}; field ${fmt(holeAvg[i],2)} (${d>=0?'+':''}${fmt(d,2)})">${hm=='avg'?fmt(v):sgn(d)}</td>`};
+  $('heat').innerHTML=`<tr><th></th>${[...Array(18)].map((_,i)=>`<th><button data-hh="${i}" class="${i==hsel?'on':''}" aria-label="Hole ${i+1}">${i+1}</button></th>`).join('')}<th>All</th></tr>`+
+    rows.map(r=>{const ra=avg(r.a);return `<tr class="${r.p==sel?'me':''}"><td class="lab">${pbtn(r.p)}</td>${r.a.map((v,i)=>cell(r.p,v,i,r.n)).join('')}<td class="tot" data-tip="Average a hole over all 18">${hm=='avg'?fmt(ra):sgn(ra-fAll)}</td></tr>`}).join('')+
+    (hm=='avg'?`<tr><td class="lab" style="color:var(--muted)">Field</td>${holeAvg.map((v,i)=>`<td class="${hmCls(v)}" data-tip="Field average on hole ${i+1}: ${fmt(v,2)}">${fmt(v)}</td>`).join('')}<td class="tot">${fmt(fAll)}</td></tr>`:'');
+  $('hmkey').innerHTML=(hm=='avg'?['under 1','1 to 1.6','1.6 to 2.2','2.2 to 2.8','2.8 or more'].map((t,k)=>`<span><i class="p${k}"></i>${t}</span>`):[['p0','0.75 or more worse'],['n1','a bit worse'],['p1','about level'],['p2','a bit better'],['p3','0.75 or more better']].map(([c,t])=>`<span><i class="${c}"></i>${t}</span>`)).join('')+'<span>Click a hole number to look at that hole.</span>';
+}
+$('hmtabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b){hm=b.dataset.m;drawHeat()}});
+$('heat').addEventListener('click',e=>{const b=e.target.closest('[data-hh]');if(b){hsel=+b.dataset.hh;drawHole();drawHeat()}});
 
 // rounds section
 let rsel=last.r;
