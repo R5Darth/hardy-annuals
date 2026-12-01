@@ -178,6 +178,19 @@ table{border-collapse:separate;border-spacing:3px;font-variant-numeric:tabular-n
 .lb td.n button{all:unset;cursor:pointer;font-weight:600}
 .lb td.n button:focus-visible{outline:3px solid var(--gorse)}
 .lbfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:14px}
+.pvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:18px}
+.pv{background:var(--slat);border-radius:8px;padding:14px 16px 16px;border-top:4px solid var(--pine)}
+.pv.hot{border-top-color:var(--red)}
+.pv h3{font:700 14px/1.2 Barlow,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px}
+.pv .v{font:800 34px/1.05 "Barlow Condensed",sans-serif;margin-bottom:6px}
+.pv .v small{font-size:18px;font-weight:600;color:var(--muted);margin-left:4px}
+.pv p{font-size:15px;margin:0 0 6px}
+.pv ul{margin:6px 0 0;padding:0;list-style:none;font-size:15px}
+.pv li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--rule)}
+.pv li b{font:700 18px/1.2 "Barlow Condensed",sans-serif;white-space:nowrap}
+.pv button{all:unset;cursor:pointer;font-weight:600;text-decoration:underline;text-decoration-color:var(--gorse);text-underline-offset:3px}
+.pv button:focus-visible{outline:3px solid var(--gorse)}
+.pvnote{color:var(--muted);font-size:14px;margin-top:14px}
 .neg{color:var(--red)}
 .tip{position:fixed;pointer-events:none;z-index:20;background:var(--ink);color:var(--paper);padding:6px 10px;border-radius:6px;font-size:14px;line-height:1.35;max-width:240px;opacity:0;transition:opacity .12s}
 footer{color:var(--onpine2);font-size:14px}
@@ -232,10 +245,17 @@ footer{color:var(--onpine2);font-size:14px}
   </div>
 </header>
 <nav aria-label="Sections"><div class="scroll">
-  <a href="#race">The race</a><a href="#player">Player</a><a href="#holes">The holes</a><a href="#rounds">Rounds</a><a href="#h2h">Head to head</a><a href="#records">Records</a><a href="#boards">Leaderboards</a><a href="#money">Money</a>
+  <a href="#preview">Saturday preview</a><a href="#race">The race</a><a href="#player">Player</a><a href="#holes">The holes</a><a href="#rounds">Rounds</a><a href="#h2h">Head to head</a><a href="#records">Records</a><a href="#boards">Leaderboards</a><a href="#money">Money</a>
 </div></nav>
 
-<section class="band paper" id="race"><div class="wrap">
+<section class="band paper" id="preview"><div class="wrap">
+  <h2 id="pvh">Saturday preview</h2>
+  <p class="lede" id="pvlede"></p>
+  <div class="pvgrid" id="pvgrid"></div>
+  <p class="pvnote">Just for fun: we don't know who's playing until the cards are in, so this is about everyone. Numbers are from the results so far.</p>
+</div></section>
+
+<section class="band paper" id="race" style="border-top:1px solid var(--rule)"><div class="wrap">
   <h2>The race</h2>
   <p class="lede" id="racelede"></p>
   <div class="picker" style="margin:6px 0 14px"><button class="btn" id="replay">Replay the race</button></div>
@@ -718,6 +738,43 @@ const mmax=Math.max(1,...mrows.map(r=>r.tot));
 $('mtable').innerHTML=`<tr><th>Player</th><th>Sweep</th><th>Twos</th><th>Total</th><th class="barc"></th><th>BBM won</th><th>BBM net</th></tr>`+mrows.map(r=>`<tr><td>${pbtn(r.p).replace('<button','<button style="all:unset;cursor:pointer;font-weight:600"')}</td><td>${r.sw?money(r.sw):'–'}</td><td>${r.tw?money(r.tw):'–'}</td><td><b>${r.tot?money(r.tot):'–'}</b></td><td class="barc"><div class="mbar" style="width:${r.tot/mmax*100}%"></div></td><td>${r.bb?money(r.bb.won):'–'}</td><td class="${r.bb&&r.bb.net<0?'neg':''}">${r.bb?(r.bb.net<0?'-':r.bb.net>0?'+':'')+money(r.bb.net):'–'}</td></tr>`).join('');
 
 $('foot').innerHTML=`<p>Scores from the club system (competition 81714); points, handicaps and prizes worked out exactly as Gordon's master spreadsheet does. Hole stats use the points on the card; round totals include any shot adjustment. Gross scores are worked back from points and the playing handicap, so a blob has no gross. Updated after round ${last.r}, ${dateS(last.date)}.</p>`;
+
+// Saturday preview (everything from results so far; nobody knows who's playing)
+if(!D.next_date){$('preview').hidden=true;document.querySelector('nav a[href="#preview"]').hidden=true}else{
+  const nd=new Date(D.next_date+'T12:00:00');
+  const ndS=nd.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+  $('pvh').textContent=`Saturday preview: ${dateS(D.next_date)}`;
+  const ldr=D.league.filter(p=>p.pos==1),lt=ldr[0].total,ldrN=ldr.map(p=>p.player);
+  const second=D.league.find(p=>p.total<lt);
+  $('pvlede').textContent=`${ndS}. ${ldrN.length>1?names(ldrN).replace(/&amp;/g,'&')+' share the lead':ldrN[0]+' leads'} on ${lt}${second&&ldrN.length==1?`, ${lt-second.total} ahead of ${second.player}`:''}. Here's what to look out for.`;
+  // points needed to go clear top if the leader(s) don't add to their total; best D.counting rounds count
+  const withScore=(p,s)=>sum([...Object.values(p.scores),s].sort((a,b)=>b-a).slice(0,D.counting));
+  const need=p=>{for(let s=0;s<=60;s++)if(withScore(p,s)>lt)return s;return null};
+  const chase=D.league.filter(p=>p.pos!=1).map(p=>({p:p.player,n:need(p)})).filter(x=>x.n!=null&&x.n<=45).sort((a,b)=>a.n-b.n);
+  const tiles=[];
+  tiles.push(['hot','Who could go top',`${chase.length}<small>players</small>`,
+    `<p>Points needed to go clear at the top if ${ldrN.length>1?'the leaders don\'t':esc(ldrN[0].split(' ')[0])+' doesn\'t'} add to ${ldrN.length>1?'their':'his'} total:</p><ul>${chase.slice(0,6).map(x=>`<li><span>${pbtn(x.p)}</span><b>${x.n} pts</b></li>`).join('')}</ul>${chase.length>6?`<p style="margin-top:6px">…and ${chase.length-6} more within reach of a 45.</p>`:''}`]);
+  const fb=LB.find(b=>b.k=='form');
+  const fr=players.map(p=>({p,cs:cardsOf(p)})).filter(x=>x.cs.length>=fb.min).map(x=>({p:x.p,v:fb.f(x.cs),x:fb.x(x.cs)})).sort((a,b)=>b.v-a.v);
+  if(fr.length)tiles.push(['','Man in form',esc(fr[0].p),`<p>Averaging ${fmt(fr[0].v)} over his last ${Math.min(3,cardsOf(fr[0].p).length)} rounds (${fr[0].x}).${fr[1]?` Next best: ${pbtn(fr[1].p)} on ${fmt(fr[1].v)}.`:''}</p>`]);
+  const lw=last.places[0];
+  tiles.push(['',`Defending champion${lw.players.length>1?'s':''}`,names(lw.players),`<p>Won ${dateS(last.date)} with ${lw.pts} points. ${lw.players.length>1?'Can either of them':'Can he'} go back to back?</p>`]);
+  const bests=R.map(r=>r.best);
+  tiles.push(['','Winning score to beat',`${Math.round(avg(bests))}<small>pts</small>`,`<p>The average winning score so far. Winners have needed between ${Math.min(...bests)} and ${Math.max(...bests)}.</p>`]);
+  const hf=hardest[0][1],hk=hardest[17][1];
+  tiles.push(['','Hole to fear',`Hole ${hf+1}`,`<p>Averaging ${fmt(holeAvg[hf],2)} points and blobbed ${Math.round(blobPct(hf))}% of the time. Pick up your points at hole ${hk+1} instead (${fmt(holeAvg[hk],2)} a visit).</p>`]);
+  // index moves since the last round (idx_hist[k] = index going into round k+1)
+  const mv=D.league.map(p=>{const h=p.idx_hist,was=h[last.r-1];return was==null?null:{p:p.player,d:Math.round((p.next_idx-was)*10)/10,to:p.next_idx}}).filter(x=>x&&x.d);
+  const cuts=mv.filter(x=>x.d<0).sort((a,b)=>a.d-b.d),ups=mv.filter(x=>x.d>0).sort((a,b)=>b.d-a.d);
+  if(mv.length)tiles.push(['','Handicap moves',`${cuts.length}<small>cut</small> ${ups.length}<small>going up</small>`,
+    `<ul>${[...cuts,...ups].slice(0,6).map(x=>`<li><span>${pbtn(x.p)}</span><b>${x.d>0?'+':'−'}${fmt(Math.abs(x.d))} to ${fmt(x.to)}</b></li>`).join('')}</ul>`]);
+  const played=players.filter(p=>cardsOf(p).length);
+  const noWin=played.filter(p=>!cardsOf(p).some(c=>c.rank==1)),ever=played.filter(p=>cardsOf(p).length==RN.length);
+  const nobody=BADGES.filter((b,k)=>!badgeHave[k]).map(b=>b[1]);
+  tiles.push(['','Milestones',`${noWin.length}<small>still after a first win</small>`,
+    `<p>${ever.length} player${ever.length==1?' has':'s have'} played every round: miss Saturday and the Ever present badge goes.${nobody.length?` Nobody has ${nobody.length>1?'these badges':'this badge'} yet: <b>${nobody.map(esc).join(', ')}</b>. First to do it gets ${nobody.length>1?'the bragging rights':'it'}.`:''}</p>`]);
+  $('pvgrid').innerHTML=tiles.map(([c,h,v,t])=>`<div class="pv ${c}"><h3>${h}</h3><div class="v">${v}</div>${t}</div>`).join('');
+}
 
 pick(sel);drawHole();drawRound();drawH2H();
 }
