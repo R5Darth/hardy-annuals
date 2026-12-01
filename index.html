@@ -596,7 +596,7 @@ let rsel=last.r;
 $('rtabs').innerHTML=R.map(r=>`<button class="tab" role="tab" data-r="${r.r}">R${r.r}, ${dateS(r.date)}</button>`).join('');
 $('rtabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b){rsel=+b.dataset.r;drawRound()}});
 function drawRound(){
-  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',+b.dataset.r==rsel));
+  document.querySelectorAll('#rtabs .tab').forEach(b=>b.setAttribute('aria-selected',+b.dataset.r==rsel));
   const r=R.find(x=>x.r==rsel),cs=cards.filter(c=>c.r==rsel).sort((a,b)=>b.pts-a.pts||b.inn-a.inn);
   const prize=p=>{const s=r.places.filter(x=>x.players.includes(p)).reduce((a,x)=>a+x.each,0)+(r.twos.length?r.twos_pot/r.twos.length*r.twos.filter(t=>t.player==p).length:0);return s?money(s):''};
   const bw=D.bbm.weeks.find(w=>w.r==rsel);
@@ -652,7 +652,6 @@ $('awards').innerHTML=aw.map(([h,v,u,t])=>`<div class="award"><h3>${h}</h3><div 
 // other leaderboards
 // rate tables need a minimum number of rounds; hole stats use card points, round stats include shot adjustments
 const LBMIN=2;
-const per=(p,f)=>{const cs=cardsOf(p);return cs.length?f(cs):null};
 const holesWhere=(cs,ok)=>cs.flatMap(c=>c.h.map((v,i)=>({v,i,c})).filter(o=>ok(o)));
 const sd=a=>{const m=avg(a);return Math.sqrt(avg(a.map(x=>(x-m)**2)))};
 const bounce=cs=>{const n=[];cs.forEach(c=>c.h.forEach((v,i)=>{if(v==0&&i<17)n.push(c.h[i+1])}));return n};
