@@ -162,6 +162,22 @@ table{border-collapse:separate;border-spacing:3px;font-variant-numeric:tabular-n
 .money td:first-child,.money th:first-child{text-align:left}
 .money td.barc{width:34%;min-width:120px}
 .mbar{height:14px;border-radius:3px;background:var(--p3)}
+.lbtabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;margin:12px 0 10px;scrollbar-width:thin}
+.lbtabs .tab{white-space:nowrap;flex:none}
+.lbdesc{color:var(--muted);font-size:15px;margin:0 0 10px}
+.lb{border-collapse:collapse;width:100%}
+.lb td,.lb th{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+.lb th{font-size:14px;color:var(--muted);font-weight:600}
+.lb td.n,.lb th.n{text-align:left;width:100%}
+.lb td.k{text-align:center;width:44px;font:700 20px/1 "Barlow Condensed",sans-serif;color:var(--muted)}
+.lb td.v{font:800 22px/1 "Barlow Condensed",sans-serif}
+.lb tr.top td.k{color:var(--red)}
+.lb tr.me td{background:light-dark(#fff8d9,#2a3a1c)}
+.lb tr.me td.k{box-shadow:inset 6px 0 0 var(--gorse)}
+.lb tr.gap td{border-bottom:none;color:var(--muted);text-align:center;padding:2px}
+.lb td.n button{all:unset;cursor:pointer;font-weight:600}
+.lb td.n button:focus-visible{outline:3px solid var(--gorse)}
+.lbfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:14px}
 .neg{color:var(--red)}
 .tip{position:fixed;pointer-events:none;z-index:20;background:var(--ink);color:var(--paper);padding:6px 10px;border-radius:6px;font-size:14px;line-height:1.35;max-width:240px;opacity:0;transition:opacity .12s}
 footer{color:var(--onpine2);font-size:14px}
@@ -216,7 +232,7 @@ footer{color:var(--onpine2);font-size:14px}
   </div>
 </header>
 <nav aria-label="Sections"><div class="scroll">
-  <a href="#race">The race</a><a href="#player">Player</a><a href="#holes">The holes</a><a href="#rounds">Rounds</a><a href="#h2h">Head to head</a><a href="#records">Records</a><a href="#money">Money</a>
+  <a href="#race">The race</a><a href="#player">Player</a><a href="#holes">The holes</a><a href="#rounds">Rounds</a><a href="#h2h">Head to head</a><a href="#records">Records</a><a href="#boards">Leaderboards</a><a href="#money">Money</a>
 </div></nav>
 
 <section class="band paper" id="race"><div class="wrap">
@@ -290,7 +306,16 @@ footer{color:var(--onpine2);font-size:14px}
   <div class="awards" id="awards"></div>
 </div></section>
 
-<section class="band paper" id="money"><div class="wrap">
+<section class="band paper" id="boards"><div class="wrap">
+  <h2>Other leaderboards</h2>
+  <p class="lede">Something to play for even if the Order of Merit has gone. Pick a table; the player you're looking at is highlighted.</p>
+  <div class="tabs lbtabs" role="tablist" id="lbtabs"></div>
+  <p class="lbdesc" id="lbdesc"></p>
+  <div class="scroll"><table class="lb" id="lbtable"></table></div>
+  <div class="lbfoot"><span id="lbnote"></span><button class="btn" id="lball" aria-expanded="false">Show everyone</button></div>
+</div></section>
+
+<section class="band paper" id="money" style="border-top:1px solid var(--rule)"><div class="wrap">
   <h2>Follow the money</h2>
   <p class="lede">Sweep and twos as paid from the spreadsheet, and Big Boy Money from the weekly entries.</p>
   <div class="scroll"><table class="money" id="mtable"></table></div>
@@ -366,7 +391,7 @@ $('ha').value=players[0];$('hb').value=players[1];
 
 function pick(p,go){sel=p;try{localStorage.setItem('ha-player',p)}catch(e){}
   document.querySelectorAll('.brow').forEach(b=>b.classList.toggle('sel',b.dataset.p==p));
-  $('psel').value=p;drawPlayer();if(go)$('player').scrollIntoView()}
+  $('psel').value=p;drawPlayer();drawBoards();if(go)$('player').scrollIntoView()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){pick(b.dataset.p,true)}});
 document.addEventListener('keydown',e=>{const b=e.target.closest('.brow');if(b&&(e.key=='Enter'||e.key==' ')){e.preventDefault();pick(b.dataset.p,true)}});
 $('psel').onchange=e=>pick(e.target.value);
@@ -623,6 +648,70 @@ const aw=[
   ['Badge collector',top(players,badgeCount).v,'badges',top(players,badgeCount).who.map(pbtn).join(', ')],
   ['BBM top earner',money(bbmTop.won),'',`${pbtn(bbmTop.player)}, ${bbmTop.halves} nine${bbmTop.halves>1?'s':''} won from ${bbmTop.weeks} week${bbmTop.weeks>1?'s':''} in`]];
 $('awards').innerHTML=aw.map(([h,v,u,t])=>`<div class="award"><h3>${h}</h3><div class="v">${v}${u?`<small>${u}</small>`:''}</div><p>${t}</p></div>`).join('');
+
+// other leaderboards
+// rate tables need a minimum number of rounds; hole stats use card points, round stats include shot adjustments
+const LBMIN=2;
+const per=(p,f)=>{const cs=cardsOf(p);return cs.length?f(cs):null};
+const holesWhere=(cs,ok)=>cs.flatMap(c=>c.h.map((v,i)=>({v,i,c})).filter(o=>ok(o)));
+const sd=a=>{const m=avg(a);return Math.sqrt(avg(a.map(x=>(x-m)**2)))};
+const bounce=cs=>{const n=[];cs.forEach(c=>c.h.forEach((v,i)=>{if(v==0&&i<17)n.push(c.h[i+1])}));return n};
+const LB=[
+  {k:'form',t:'Form',d:'Average points over each player\'s last three rounds, 2+ rounds to qualify (shot adjustments included).',u:'avg',dp:1,dir:-1,min:LBMIN,
+    f:cs=>avg(cs.slice(-3).map(c=>c.pts)),x:cs=>cs.slice(-3).map(c=>c.pts).join(', ')},
+  {k:'ppr',t:'Points per round',d:'Average points every round played, so missing a week doesn\'t count against you.',u:'avg',dp:1,dir:-1,min:LBMIN,
+    f:cs=>avg(cs.map(c=>c.pts)),x:cs=>`${cs.length} round${cs.length>1?'s':''}`},
+  {k:'steady',t:'Mr Consistent',d:'Smallest swing between rounds (standard deviation of round scores). Lower is steadier.',u:'swing',dp:1,dir:1,min:LBMIN,
+    f:cs=>sd(cs.map(c=>c.pts)),x:cs=>`${Math.min(...cs.map(c=>c.pts))}–${Math.max(...cs.map(c=>c.pts))} pts`},
+  {k:'birdie',t:'Birdie Club',d:'Holes scoring 3 points or more (net birdie or better), all season.',u:'holes',dp:0,dir:-1,min:1,
+    f:cs=>holesWhere(cs,o=>o.v>=3).length,x:cs=>`${fmt(holesWhere(cs,o=>o.v>=3).length/cs.length)} a round`},
+  {k:'blob',t:'Blob Championship',d:'Blobs per round (holes scoring nothing). The championship nobody wants to win.',u:'per round',dp:1,dir:-1,min:LBMIN,
+    f:cs=>holesWhere(cs,o=>o.v==0).length/cs.length,x:cs=>`${holesWhere(cs,o=>o.v==0).length} in total`},
+  {k:'comeback',t:'Comeback King',d:'Average points on the hole straight after a blob. Needs 4 or more blobs to qualify.',u:'avg',dp:2,dir:-1,min:1,minb:4,
+    f:cs=>avg(bounce(cs)),x:cs=>`after ${bounce(cs).length} blobs`},
+  {k:'front',t:'Front nine',d:'Average points on holes 1–9.',u:'avg',dp:1,dir:-1,min:LBMIN,
+    f:cs=>avg(cs.map(c=>c.out)),x:cs=>`back 9: ${fmt(avg(cs.map(c=>c.inn)))}`},
+  {k:'back',t:'Back nine',d:'Average points on holes 10–18.',u:'avg',dp:1,dir:-1,min:LBMIN,
+    f:cs=>avg(cs.map(c=>c.inn)),x:cs=>`front 9: ${fmt(avg(cs.map(c=>c.out)))}`},
+  {k:'start',t:'Fast starter',d:'Average points on the first three holes.',u:'avg',dp:1,dir:-1,min:LBMIN,
+    f:cs=>avg(cs.map(c=>sum(c.h.slice(0,3)))),x:cs=>`last three: ${fmt(avg(cs.map(c=>sum(c.h.slice(15)))))}`},
+  {k:'finish',t:'The Finisher',d:'Average points on the last three holes, 16 to 18.',u:'avg',dp:1,dir:-1,min:LBMIN,
+    f:cs=>avg(cs.map(c=>sum(c.h.slice(15)))),x:cs=>`first three: ${fmt(avg(cs.map(c=>sum(c.h.slice(0,3)))))}`},
+  {k:'par3',t:'Par 3 sniper',d:'Average points on par 3s, whichever tee was in play.',u:'avg',dp:2,dir:-1,min:LBMIN,
+    f:cs=>avg(holesWhere(cs,o=>o.c.round.tee.hp[o.i]==3).map(o=>o.v)),x:cs=>`${holesWhere(cs,o=>o.c.round.tee.hp[o.i]==3).length} par 3s played`},
+  {k:'badges',t:'Badge hunter',d:`Badges unlocked out of ${BADGES.length}.`,u:'badges',dp:0,dir:-1,min:1,
+    f:(cs,p)=>badgeCount(p),x:(cs,p)=>''}];
+let lbk='form',lbAll=false;
+try{const s=localStorage.getItem('ha-board');if(LB.some(b=>b.k==s))lbk=s}catch(e){}
+$('lbtabs').innerHTML=LB.map(b=>`<button class="tab" role="tab" data-lb="${b.k}" aria-selected="${b.k==lbk}">${esc(b.t)}</button>`).join('');
+$('lbtabs').onclick=e=>{const b=e.target.closest('[data-lb]');if(!b)return;lbk=b.dataset.lb;lbAll=false;
+  try{localStorage.setItem('ha-board',lbk)}catch(e){}
+  document.querySelectorAll('#lbtabs .tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.lb==lbk));drawBoards()};
+$('lball').onclick=()=>{lbAll=!lbAll;drawBoards()};
+function drawBoards(){
+  const b=LB.find(x=>x.k==lbk);
+  const rows=[],out=[];
+  players.forEach(p=>{const cs=cardsOf(p);
+    if(!cs.length)return;
+    if(cs.length<b.min||(b.minb&&bounce(cs).length<b.minb)){out.push(p);return}
+    rows.push({p,v:b.f(cs,p),x:b.x(cs,p)})});
+  const key=v=>Math.round(v*10**b.dp);
+  rows.sort((a,c)=>b.dir*(key(a.v)-key(c.v))||a.p.localeCompare(c.p));
+  rows.forEach(r=>r.k=1+rows.filter(o=>b.dir*(key(o.v)-key(r.v))<0).length);
+  const tied=r=>rows.filter(o=>o.k==r.k).length>1;
+  const SHOW=5,mi=rows.findIndex(r=>r.p==sel);
+  const vis=lbAll?rows.map((r,i)=>i):[...Array(Math.min(SHOW,rows.length)).keys()];
+  if(!lbAll&&mi>=SHOW)vis.push(-1,mi);
+  const tr=r=>`<tr class="${r.p==sel?'me':''} ${r.k==1?'top':''}"><td class="k">${tied(r)?'='+r.k:r.k}</td><td class="n"><button data-p="${esc(r.p)}">${esc(r.p)}</button></td><td class="v">${b.dp?fmt(r.v,b.dp):r.v}</td><td class="hide-s">${esc(r.x)}</td></tr>`;
+  $('lbdesc').textContent=b.d;
+  $('lbtable').innerHTML=`<tr><th></th><th class="n">Player</th><th>${esc(b.u)}</th><th class="hide-s"></th></tr>`+
+    (rows.length?vis.map(i=>i<0?`<tr class="gap"><td colspan="4">⋯</td></tr>`:tr(rows[i])).join(''):`<tr><td colspan="4" style="text-align:left">Nobody qualifies yet.</td></tr>`);
+  const need=b.minb?`${b.minb}+ blobs`:`${b.min}+ rounds`;
+  $('lbnote').textContent=out.length?`${out.length} player${out.length>1?'s':''} not shown yet (needs ${need}).`:'';
+  $('lball').hidden=rows.length<=SHOW;
+  $('lball').textContent=lbAll?'Show top 5':`Show all ${rows.length}`;
+  $('lball').setAttribute('aria-expanded',lbAll);
+}
 
 // money
 const mrows=players.map(p=>{const sw=sweepOf(p),tw=twoMoney(p),bb=bbmRow(p);return{p,sw,tw,tot:sw+tw,bb}}).sort((a,b)=>b.tot-a.tot||(b.bb?b.bb.net:0)-(a.bb?a.bb.net:0));
