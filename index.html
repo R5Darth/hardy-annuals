@@ -178,6 +178,18 @@ table{border-collapse:separate;border-spacing:3px;font-variant-numeric:tabular-n
 .lb td.n button{all:unset;cursor:pointer;font-weight:600}
 .lb td.n button:focus-visible{outline:3px solid var(--gorse)}
 .lbfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:14px}
+.herald{background:light-dark(#f6f1e3,#17271f)}
+.mast{text-align:center;border-bottom:3px double var(--ink);padding-bottom:8px;margin-bottom:6px}
+.mast h2{font:700 clamp(40px,7vw,72px)/1 Georgia,"Times New Roman",serif;letter-spacing:-.01em;margin:0}
+.dateline{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--muted);border-bottom:1px solid var(--ink);padding:4px 0 6px;margin-bottom:20px;text-transform:uppercase;letter-spacing:.05em}
+.lead h3{font:700 clamp(30px,4.6vw,48px)/1.05 Georgia,"Times New Roman",serif;margin:0 0 10px;text-wrap:balance}
+.lead p{font-size:18px;max-width:72ch}
+.stories{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:0 28px;margin-top:18px;border-top:1px solid var(--ink)}
+.story{padding:14px 0 16px;border-bottom:1px solid var(--rule)}
+.story h4{font:700 23px/1.15 Georgia,"Times New Roman",serif;margin:0 0 6px;text-wrap:balance}
+.story p{font-size:15px;margin:0;color:var(--ink)}
+.herald button{all:unset;cursor:pointer;font-weight:600;text-decoration:underline;text-decoration-color:var(--gorse);text-underline-offset:3px}
+.herald button:focus-visible{outline:3px solid var(--gorse)}
 .pvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:18px}
 .pv{background:var(--slat);border-radius:8px;padding:14px 16px 16px;border-top:4px solid var(--pine)}
 .pv.hot{border-top-color:var(--red)}
@@ -245,10 +257,17 @@ footer{color:var(--onpine2);font-size:14px}
   </div>
 </header>
 <nav aria-label="Sections"><div class="scroll">
-  <a href="#preview">Saturday preview</a><a href="#race">The race</a><a href="#player">Player</a><a href="#holes">The holes</a><a href="#rounds">Rounds</a><a href="#h2h">Head to head</a><a href="#records">Records</a><a href="#boards">Leaderboards</a><a href="#money">Money</a>
+  <a href="#herald">Herald</a><a href="#preview">Saturday preview</a><a href="#race">The race</a><a href="#player">Player</a><a href="#holes">The holes</a><a href="#rounds">Rounds</a><a href="#h2h">Head to head</a><a href="#records">Records</a><a href="#boards">Leaderboards</a><a href="#money">Money</a>
 </div></nav>
 
-<section class="band paper" id="preview"><div class="wrap">
+<section class="band herald" id="herald"><div class="wrap">
+  <div class="mast"><h2>The Hardy Herald</h2></div>
+  <div class="dateline"><span id="hdate"></span><span>Gourock's least reliable sports desk</span></div>
+  <div class="lead" id="hlead"></div>
+  <div class="stories" id="hstories"></div>
+</div></section>
+
+<section class="band paper" id="preview" style="border-top:1px solid var(--rule)"><div class="wrap">
   <h2 id="pvh">Saturday preview</h2>
   <p class="lede" id="pvlede"></p>
   <div class="pvgrid" id="pvgrid"></div>
@@ -738,6 +757,80 @@ const mmax=Math.max(1,...mrows.map(r=>r.tot));
 $('mtable').innerHTML=`<tr><th>Player</th><th>Sweep</th><th>Twos</th><th>Total</th><th class="barc"></th><th>BBM won</th><th>BBM net</th></tr>`+mrows.map(r=>`<tr><td>${pbtn(r.p).replace('<button','<button style="all:unset;cursor:pointer;font-weight:600"')}</td><td>${r.sw?money(r.sw):'–'}</td><td>${r.tw?money(r.tw):'–'}</td><td><b>${r.tot?money(r.tot):'–'}</b></td><td class="barc"><div class="mbar" style="width:${r.tot/mmax*100}%"></div></td><td>${r.bb?money(r.bb.won):'–'}</td><td class="${r.bb&&r.bb.net<0?'neg':''}">${r.bb?(r.bb.net<0?'-':r.bb.net>0?'+':'')+money(r.bb.net):'–'}</td></tr>`).join('');
 
 $('foot').innerHTML=`<p>Scores from the club system (competition 81714); points, handicaps and prizes worked out exactly as Gordon's master spreadsheet does. Hole stats use the points on the card; round totals include any shot adjustment. Gross scores are worked back from points and the playing handicap, so a blob has no gross. Updated after round ${last.r}, ${dateS(last.date)}.</p>`;
+
+// Hardy Herald: headlines written from the latest round (site only)
+{
+  const L=last,P=R.length>1?R[R.length-2]:null,N=L.field.length;
+  const sn=p=>esc(p.split(' ').slice(1).join(' ')||p);
+  const and=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+  const nm=a=>and(a.map(pbtn));
+  const sns=a=>and(a.map(sn));
+  const lc=cards.filter(c=>c.r==L.r).sort((a,b)=>b.pts-a.pts);
+  const longD=new Date(L.date+'T12:00:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
+  $('hdate').textContent=`After round ${L.r} · ${longD}`;
+  const st=[];
+  // lead: the winner
+  const w=L.places[0],wp=w.players,second=lc.find(c=>c.pts<w.pts);
+  const seasonBest=Math.max(...R.map(r=>r.best)),earlier=R.filter(r=>r.r<L.r).map(r=>r.best);
+  const record=earlier.length&&w.pts==seasonBest&&w.pts>Math.max(...earlier);
+  const m=second?w.pts-second.pts:0;
+  let hl=wp.length>1?`Dead heat: ${sns(wp)} share the spoils on ${w.pts}`:
+    m>=4?`${sn(wp[0])} runs away with it`:m==1?`${sn(wp[0])} edges it by a point`:`${sn(wp[0])} wins on ${w.pts}`;
+  if(record)hl+=wp.length>1?', the best of the season':' with the best score of the season';
+  const prize=w.each?` ${wp.length>1?'They pocket':'He pockets'} ${money(w.each)}${wp.length>1?' each':''} from the sweep.`:'';
+  const lead=[hl,`${nm(wp)} ${wp.length>1?'shared top spot':'won'} with ${w.pts} points off the ${esc(L.tee.name)}${second?`, ${m} clear of ${second.p==undefined?'':pbtn(second.p)}${lc.filter(c=>c.pts==second.pts).length>1?' and co':''}`:''}.${prize} ${N} players handed in cards.`];
+  // the table
+  const RC2=D.race||[],nowL=RC2.length?RC2[RC2.length-1].rows.filter(r=>r.pos==1).map(r=>r.p):[];
+  if(nowL.length){
+    let weeks=0;for(let i=RC2.length-1;i>=0;i--){const l=RC2[i].rows.filter(r=>r.pos==1).map(r=>r.p);if(l.length==nowL.length&&l.every(x=>nowL.includes(x)))weeks++;else break}
+    const prevL=RC2.length>1?RC2[RC2.length-2].rows.filter(r=>r.pos==1).map(r=>r.p):[];
+    const lt=RC2[RC2.length-1].rows.find(r=>r.pos==1).total,nx=RC2[RC2.length-1].rows.find(r=>r.total<lt);
+    const gap=nx?` ${nowL.length>1?'They lead':'He leads'} by ${lt-nx.total} from ${pbtn(nx.p)}.`:'';
+    if(nowL.length==1&&prevL.length==1&&prevL[0]==nowL[0])st.push([`${sn(nowL[0])} stays top${weeks>2?`, ${ord(weeks)} week running`:''}`,`${pbtn(nowL[0])} is still the man to catch on ${lt}.${gap}`]);
+    else if(nowL.length==1&&!prevL.length)st.push([`${sn(nowL[0])} sets the early pace`,`${pbtn(nowL[0])} heads the first Order of Merit table on ${lt}.${gap}`]);
+    else if(nowL.length==1)st.push([`${sn(nowL[0])} takes over at the top`,`${pbtn(nowL[0])} goes top of the Order of Merit on ${lt}${prevL.length?`, replacing ${nm(prevL.filter(x=>x!=nowL[0]))}`:''}.${gap}`]);
+    else st.push([`Logjam at the top`,`${nm(nowL)} are level on ${lt}.${gap}`]);
+  }
+  // BBM
+  const bw=D.bbm.weeks.find(x=>x.r==L.r);
+  if(bw&&bw.out&&bw.inn){
+    const same=bw.out.players.length==1&&bw.inn.players.length==1&&bw.out.players[0]==bw.inn.players[0];
+    st.push([same?`${sn(bw.out.players[0])} cleans out the Big Boy Money`:`Big Boy Money: ${sns([...new Set([...bw.out.players,...bw.inn.players])])} cash in`,
+      `${bw.in.length} in, £${bw.pot} on the table. Front nine: ${nm(bw.out.players)} (${bw.out.points} pts, ${money(bw.out.each)}${bw.out.players.length>1?' each':''}). Back nine: ${nm(bw.inn.players)} (${bw.inn.points} pts, ${money(bw.inn.each)}${bw.inn.players.length>1?' each':''}).`]);
+  }
+  // twos
+  if(L.twos.length){const each=L.twos_pot/L.twos.length,who=[...new Set(L.twos.map(t=>t.player))];
+    st.push([L.twos.length==1?`${sn(who[0])} finds the bottom of the cup`:`Twos for ${sns(who)}`,`${L.twos.map(t=>`${pbtn(t.player)} on the ${ord(t.hole)}`).join(', ')}. ${money(each)} a two from the pot.`]);}
+  else st.push(['No twos this week','Nobody managed a two on the par 3s.']);
+  // climber (played this round)
+  const played=new Set(L.field.map(f=>f.p));
+  const cl=D.league.filter(p=>played.has(p.player)&&p.move>0),mx=Math.max(0,...cl.map(p=>p.move));
+  if(mx>=2&&cl.filter(p=>p.move==mx).length<=2){const who=cl.filter(p=>p.move==mx);st.push([`${sns(who.map(p=>p.player))} on the march`,`${who.map(p=>`${pbtn(p.player)} up ${mx} places to ${ord(p.pos)}`).join('; ')}.`])}
+  // hole of the day
+  const bl=[...Array(18)].map((_,i)=>L.field.filter(f=>f.h[i]==0).length),bh=bl.indexOf(Math.max(...bl));
+  if(bl[bh]>=3)st.push([`Hole ${bh+1} claims ${bl[bh]} victims`,`${bl[bh]} of ${N} blobbed the ${ord(bh+1)}; the field averaged ${fmt(avg(L.field.map(f=>f.h[bh])),2)} points there.`]);
+  // above own form
+  const form=lc.map(c=>{const o=cardsOf(c.p).filter(x=>x.r!=L.r);return o.length?{p:c.p,pts:c.pts,d:c.pts-avg(o.map(x=>x.pts))}:null}).filter(Boolean).sort((a,b)=>b.d-a.d)[0];
+  if(form&&form.d>=5)st.push([`${sn(form.p)} finds his game`,`${pbtn(form.p)} posted ${form.pts}, ${fmt(form.d)} better than his average before this week.`]);
+  // firsts this round
+  const before=cards.filter(c=>c.r<L.r);
+  const eagles=lc.flatMap(c=>c.h.map((v,i)=>v>=4?{p:c.p,i}:null).filter(Boolean));
+  if(eagles.length&&!before.some(c=>c.h.some(v=>v>=4)))st.push([`First net eagle of the season`,eagles.map(e=>`${pbtn(e.p)} on the ${ord(e.i+1)}`).join(', ')+'.']);
+  const clean=lc.filter(c=>c.blobs==0);
+  if(clean.length&&!before.some(c=>c.blobs==0))st.push([`Not a blob in sight`,`${nm(clean.map(c=>c.p))} got through all 18 without a blob: the first clean card${clean.length>1?'s':''} of the season.`]);
+  const forty=lc.filter(c=>c.pts>=40);
+  if(forty.length&&!before.some(c=>c.pts>=40))st.push([`The Forty club opens its doors`,`${nm(forty.map(c=>c.p))} broke 40 for the first time this season.`]);
+  // the day overall
+  if(P){const fa=R.map(r=>r.avg);
+    if(L.avg==Math.min(...fa))st.push(['Tough day at the office',`The field averaged ${fmt(L.avg)} points, the lowest of the season.`]);
+    else if(L.avg==Math.max(...fa))st.push(['Scoring was easy out there',`The field averaged ${fmt(L.avg)} points, the best of the season.`]);}
+  // the blob special
+  const bk=lc.reduce((a,c)=>!a||c.blobs>a.blobs?c:a,null);
+  if(bk&&bk.blobs>=6){const tied=lc.filter(c=>c.blobs==bk.blobs).map(c=>c.p);
+    st.push([`${tied.length>1?'A shared':`${sn(bk.p)}'s`} ${bk.blobs}-blob special`,`${nm(tied)} blobbed ${bk.blobs} holes. Someone has to.`]);}
+  $('hlead').innerHTML=`<h3>${lead[0]}</h3><p>${lead[1]}</p>`;
+  $('hstories').innerHTML=st.slice(0,7).map(([h,t])=>`<div class="story"><h4>${h}</h4><p>${t}</p></div>`).join('');
+}
 
 // Saturday preview (everything from results so far; nobody knows who's playing)
 if(!D.next_date){$('preview').hidden=true;document.querySelector('nav a[href="#preview"]').hidden=true}else{
