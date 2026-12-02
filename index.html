@@ -308,6 +308,8 @@ footer{color:var(--onpine2);font-size:14px}
       <div class="panel"><h3>Dream round</h3><p class="sub">Their best score on every hole this season, against the best anyone has managed.</p>
         <div class="scroll"><table class="card" id="pdream"></table></div><p id="pdreamtxt" style="margin:10px 0 0"></p></div>
       <div class="panel"><h3>Where the points come from</h3><p class="sub">Every hole played, sorted by points scored.</p><div class="mix" id="pmix"></div><div class="legend" id="pmixkey"></div></div>
+      <div class="panel"><h3>Where the points went</h3><p class="sub">Points dropped below net par on each hole, all season (a 1-pointer loses 1, a blob loses 2). Birdies don't cancel them out.</p>
+        <div class="scroll"><table class="card" id="plost"></table></div><p id="plosttxt" style="margin:10px 0 0"></p></div>
       <div class="panel"><h3>Handicap index</h3><p class="sub">Index going into each round, on the league's own handicap.</p><div class="fig" style="min-height:170px"><svg id="idxsvg"></svg></div></div>
     </div>
   </div>
@@ -389,6 +391,9 @@ R.forEach(r=>{const pts=r.field.map(f=>f.pts);r.avg=avg(pts);r.best=Math.max(...
     c.scoreRun=run(f.h,v=>v>0);c.parRun=run(f.h,v=>v>=2);c.blobs=f.h.filter(v=>v==0).length;c.nb=f.h.filter(v=>v>=3).length;
     cards.push(c)})});
 const cardsOf=p=>cards.filter(c=>c.p==p);
+// lost points: points dropped below net par (2) on each hole; birdies don't cancel them out
+const lostH=c=>c.h.map(v=>Math.max(0,2-v));
+const lostBy=cs=>[...Array(18)].map((_,i)=>sum(cs.map(c=>lostH(c)[i])));
 const holeAvg=[...Array(18)].map((_,i)=>avg(cards.map(c=>c.h[i])));
 const twosOf=p=>R.flatMap(r=>r.twos.filter(t=>t.player==p).map(t=>({...t,r:r.r})));
 const sweepOf=p=>sum(R.flatMap(r=>r.places.filter(x=>x.players.includes(p)).map(x=>x.each)));
@@ -462,7 +467,7 @@ function drawPlayer(){
     [sum(gp),'gross pars or better'],
     [money(won),`sweep and twos won${bb?`; BBM ${bb.net<0?'down':'up'} ${money(bb.net)}`:''}`]];
   $('pstrip').innerHTML=st.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
-  drawRounds();drawHoleDiff();drawCard();drawMix();drawIdx();drawBadges();drawDream();if(typeof drawHeat=='function')drawHeat();if(typeof drawRace=='function')drawRace();
+  drawRounds();drawHoleDiff();drawCard();drawMix();drawIdx();drawBadges();drawDream();drawLost();if(typeof drawHeat=='function')drawHeat();if(typeof drawRace=='function')drawRace();
 }
 
 // charts
@@ -520,6 +525,19 @@ function drawIdx(){chart($('idxsvg'),(s,W,H)=>{
   h.forEach((v,i)=>{g+=`<circle cx="${x(i)}" cy="${y(v)}" r="5" fill="var(--paper)" stroke="var(--ink)" stroke-width="2" data-tip="Going into round ${i+1}: ${fmt(v)}"/><text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="12" fill="var(--muted)">R${i+1}</text>`});
   g+=`<text x="${x(h.length-1)+9}" y="${y(h[h.length-1])+5}" font-size="16" font-weight="700" font-family="Barlow Condensed,Arial Narrow,sans-serif" fill="var(--ink)">${fmt(h[h.length-1])}</text>`;
   s.innerHTML=g})}
+
+// where the points went
+function drawLost(){
+  const cs=cardsOf(sel);if(!cs.length){$('plost').innerHTML='';$('plosttxt').textContent='';return}
+  const lb=lostBy(cs),tot=sum(lb),n=cs.length,fl=lostBy(cards),fn=cards.length;
+  const cls=v=>{const r=v/n;return r<1/3?'p1':r<2/3?'n1':'p0'};
+  $('plost').innerHTML=`<tr><th></th>${[...Array(18)].map((_,i)=>`<th>${i+1}</th>`).join('')}<th>All</th></tr>`+
+    `<tr><td class="lab">Lost</td>${lb.map((v,i)=>`<td class="${cls(v)}" data-tip="Hole ${i+1}: ${v} point${v==1?'':'s'} lost in ${n} round${n>1?'s':''} (field: ${fmt(fl[i]/fn,2)} a round)">${v}</td>`).join('')}<td class="tot big">${tot}</td></tr>`;
+  const top=lb.map((v,i)=>[v,i]).filter(x=>x[0]>0).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).slice(0,3);
+  const fr=sum(fl)/fn,me=tot/n,first=sel.split(' ')[0];
+  $('plosttxt').innerHTML=`<b>${tot}</b> points lost in ${n} round${n>1?'s':''}: ${fmt(me)} a round, against ${fmt(fr)} for the field.`+
+    (top.length?` Most expensive: ${top.map(([v,i])=>`hole ${i+1} (${v})`).join(', ')}. Net pars on the ${ord(top[0][1]+1)} and ${esc(first)} would have ${top[0][0]} more point${top[0][0]>1?'s':''} in the bank.`:' Not a point dropped. Remarkable.');
+}
 
 // dream round
 const fieldBest=[...Array(18)].map((_,i)=>Math.max(...cards.map(c=>c.h[i])));
@@ -594,7 +612,8 @@ if(RC.length){
 const hardest=holeAvg.map((a,i)=>[a,i]).sort((a,b)=>a[0]-b[0]);
 const blobPct=i=>cards.filter(c=>c.h[i]==0).length/cards.length*100;
 const parsOf=i=>[...new Set(R.map(r=>r.tee.hp[i]))].join(' or ');
-$('holelede').textContent=`Average Stableford points per hole across all ${cards.length} cards. The hardest so far is hole ${hardest[0][1]+1} at ${fmt(hardest[0][0],2)} points a visit; the kindest is hole ${hardest[17][1]+1} at ${fmt(hardest[17][0],2)}. Pick a hole to see who owns it.`;
+const fLost=lostBy(cards),costly=fLost.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]);
+$('holelede').textContent=`Average Stableford points per hole across all ${cards.length} cards. The hardest so far is hole ${hardest[0][1]+1} at ${fmt(hardest[0][0],2)} points a visit; the kindest is hole ${hardest[17][1]+1} at ${fmt(hardest[17][0],2)}. The holes that cost us most: ${costly.slice(0,3).map(([v,i])=>`${i+1} (${v} points lost)`).join(', ')}. That's ${sum(fLost)} points left out on the course this season. Pick a hole to see who owns it.`;
 const tsi=last.tee.si;
 $('course').innerHTML=holeAvg.map((a,i)=>{const rk=hardest.findIndex(h=>h[1]==i)+1;
   return `<button class="hole" data-h="${i}" aria-label="Hole ${i+1}" data-tip="Hole ${i+1}: ${fmt(a,2)} pts average, ${Math.round(blobPct(i))}% blobs. Plays as the ${ord(rk)} hardest; stroke index ${tsi[i]} on ${esc(last.tee.name)}.">
@@ -717,6 +736,8 @@ const LB=[
     f:cs=>avg(cs.map(c=>sum(c.h.slice(15)))),x:cs=>`first three: ${fmt(avg(cs.map(c=>sum(c.h.slice(0,3)))))}`},
   {k:'par3',t:'Par 3 sniper',d:'Average points on par 3s, whichever tee was in play.',u:'avg',dp:2,dir:-1,min:LBMIN,
     f:cs=>avg(holesWhere(cs,o=>o.c.round.tee.hp[o.i]==3).map(o=>o.v)),x:cs=>`${holesWhere(cs,o=>o.c.round.tee.hp[o.i]==3).length} par 3s played`},
+  {k:'tidy',t:'Tidiest player',d:'Fewest points lost per round (points dropped below net par: a 1-pointer loses 1, a blob loses 2).',u:'lost a round',dp:1,dir:1,min:LBMIN,
+    f:cs=>sum(lostBy(cs))/cs.length,x:cs=>`${sum(lostBy(cs))} lost in total`},
   {k:'badges',t:'Badge hunter',d:`Badges unlocked out of ${BADGES.length}.`,u:'badges',dp:0,dir:-1,min:1,
     f:(cs,p)=>badgeCount(p),x:(cs,p)=>''}];
 let lbk='form',lbAll=false;
@@ -812,6 +833,11 @@ $('foot').innerHTML=`<p>Scores from the club system (competition 81714); points,
   // above own form
   const form=lc.map(c=>{const o=cardsOf(c.p).filter(x=>x.r!=L.r);return o.length?{p:c.p,pts:c.pts,d:c.pts-avg(o.map(x=>x.pts))}:null}).filter(Boolean).sort((a,b)=>b.d-a.d)[0];
   if(form&&form.d>=5)st.push([`${sn(form.p)} finds his game`,`${pbtn(form.p)} posted ${form.pts}, ${fmt(form.d)} better than his average before this week.`]);
+  // the costliest hole
+  {const fl=lostBy(cards),ci=fl.indexOf(Math.max(...fl));
+   const hod=st.find(x=>x[0].startsWith(`Hole ${ci+1} claims`));
+   if(hod)hod[1]+=` It's now cost the field ${fl[ci]} points this season, more than any other hole.`;
+   else if(R.length>1)st.push([`Hole ${ci+1} has now cost the field ${fl[ci]} points`,`The most expensive hole on the course: ${fmt(fl[ci]/cards.length,2)} points lost a card. ${sum(fl)} points left out there across the season.`]);}
   // firsts this round
   const before=cards.filter(c=>c.r<L.r);
   const eagles=lc.flatMap(c=>c.h.map((v,i)=>v>=4?{p:c.p,i}:null).filter(Boolean));
