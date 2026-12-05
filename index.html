@@ -162,6 +162,15 @@ table{border-collapse:separate;border-spacing:3px;font-variant-numeric:tabular-n
 .money td:first-child,.money th:first-child{text-align:left}
 .money td.barc{width:34%;min-width:120px}
 .mbar{height:14px;border-radius:3px;background:var(--p3)}
+/* weekly payouts */
+.wk{margin:6px 0 34px}
+.wk h3{font-size:28px;margin:0 0 4px}
+.wktot{font-size:17px;margin:0 0 4px}
+.wktot b{font:800 26px/1 "Barlow Condensed",sans-serif}
+.wk .pvgrid{margin-top:10px}
+.pv li span small{color:var(--muted);font-size:13px}
+.pv li.lbl{border-top:none;padding:8px 0 0;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+.pv p.none{color:var(--muted)}
 .lbtabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;margin:12px 0 10px;scrollbar-width:thin}
 .lbtabs .tab{white-space:nowrap;flex:none}
 .lbdesc{color:var(--muted);font-size:15px;margin:0 0 10px}
@@ -359,6 +368,14 @@ footer{color:var(--onpine2);font-size:14px}
 <section class="band paper" id="money" style="border-top:1px solid var(--rule)"><div class="wrap">
   <h2>Follow the money</h2>
   <p class="lede">Sweep and twos as paid from the spreadsheet, and Big Boy Money from the weekly entries.</p>
+  <div class="wk">
+    <h3>Week by week</h3>
+    <div class="tabs lbtabs" role="tablist" id="wktabs" aria-label="Pick a round"></div>
+    <p class="wktot" id="wktot"></p>
+    <div class="pvgrid" id="wkgrid"></div>
+    <p class="pvnote">Sweep and twos are paid through the club system from Gordon's spreadsheet. Big Boy Money is cash on the day.</p>
+  </div>
+  <h3 style="font-size:28px;margin:0 0 4px">Season so far</h3>
   <div class="scroll"><table class="money" id="mtable"></table></div>
 </div></section>
 
@@ -776,6 +793,35 @@ function drawBoards(){
 const mrows=players.map(p=>{const sw=sweepOf(p),tw=twoMoney(p),bb=bbmRow(p);return{p,sw,tw,tot:sw+tw,bb}}).sort((a,b)=>b.tot-a.tot||(b.bb?b.bb.net:0)-(a.bb?a.bb.net:0));
 const mmax=Math.max(1,...mrows.map(r=>r.tot));
 $('mtable').innerHTML=`<tr><th>Player</th><th>Sweep</th><th>Twos</th><th>Total</th><th class="barc"></th><th>BBM won</th><th>BBM net</th></tr>`+mrows.map(r=>`<tr><td>${pbtn(r.p).replace('<button','<button style="all:unset;cursor:pointer;font-weight:600"')}</td><td>${r.sw?money(r.sw):'–'}</td><td>${r.tw?money(r.tw):'–'}</td><td><b>${r.tot?money(r.tot):'–'}</b></td><td class="barc"><div class="mbar" style="width:${r.tot/mmax*100}%"></div></td><td>${r.bb?money(r.bb.won):'–'}</td><td class="${r.bb&&r.bb.net<0?'neg':''}">${r.bb?(r.bb.net<0?'-':r.bb.net>0?'+':'')+money(r.bb.net):'–'}</td></tr>`).join('');
+
+// money: what was paid out each week
+let wkr=last.r;
+const plural=(n,w)=>`${n} ${w}${n==1?'':'s'}`;
+$('wktabs').innerHTML=R.map(r=>`<button class="tab" role="tab" data-r="${r.r}">R${r.r}, ${dateS(r.date)}</button>`).join('');
+$('wktabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b){wkr=+b.dataset.r;drawWeek()}});
+function drawWeek(){
+  document.querySelectorAll('#wktabs .tab').forEach(b=>b.setAttribute('aria-selected',+b.dataset.r==wkr));
+  const r=R.find(x=>x.r==wkr),bw=D.bbm.weeks.find(w=>w.r==wkr),ordn={1:'1st',2:'2nd',3:'3rd'};
+  const paid=r.places.filter(x=>x.players.length&&x.each);
+  const sweep=sum(paid.map(x=>x.each*x.players.length)),twos=r.twos.length?r.twos_pot:0,bb=bw?bw.pot:0;
+  // sweep
+  const sw=`<div class="pv hot"><h3>Sweep</h3><div class="v">${money(sweep)}<small>${plural(r.field.length,'card')}</small></div><ul>${
+    paid.map(x=>x.players.map(p=>`<li><span>${x.players.length>1?'Joint ':''}${ordn[x.place]} ${pbtn(p)} <small>${x.pts} pts</small></span><b>${money(x.each)}</b></li>`).join('')).join('')}</ul></div>`;
+  // twos
+  const per={};r.twos.forEach(t=>(per[t.player]=per[t.player]||[]).push(t.hole));
+  const each=r.twos.length?r.twos_pot/r.twos.length:0;
+  const tw=`<div class="pv"><h3>Twos</h3><div class="v">${money(twos)}<small>${r.twos.length?plural(r.twos.length,'two'):'no twos'}</small></div>${
+    r.twos.length?`<ul>${Object.entries(per).map(([p,h])=>`<li><span>${pbtn(p)} <small>hole${h.length>1?'s':''} ${h.join(', ')}</small></span><b>${money(each*h.length)}</b></li>`).join('')}</ul>`
+    :`<p class="none">No twos this week (${money(r.twos_pot)} twos pot).</p>`}</div>`;
+  // BBM
+  const nine=(lab,n)=>`<li class="lbl">${lab} · ${n.points} pts</li>`+n.players.map(p=>`<li><span>${pbtn(p)}</span><b>${money(n.each)}</b></li>`).join('');
+  const bm=`<div class="pv"><h3>Big Boy Money</h3>${bw?`<div class="v">${money(bw.pot)}<small>${bw.in.length} in</small></div><ul>${nine('Front nine',bw.out)}${nine('Back nine',bw.inn)}</ul>`
+    :`<div class="v">–</div><p class="none">No Big Boy Money this week.</p>`}</div>`;
+  $('wkgrid').innerHTML=sw+tw+bm;
+  $('wktot').innerHTML=`<b>${money(sweep+twos+bb)}</b> paid out in round ${r.r}, ${dateS(r.date)}${bb?` (${money(sweep+twos)} prizes, ${money(bb)} BBM)`:''}.`;
+}
+drawWeek();
+$('wktabs').scrollLeft=$('wktabs').scrollWidth;   // latest round in view on a phone
 
 $('foot').innerHTML=`<p>Scores from the club system (competition 81714); points, handicaps and prizes worked out exactly as Gordon's master spreadsheet does. Hole stats use the points on the card; round totals include any shot adjustment. Gross scores are worked back from points and the playing handicap, so a blob has no gross. Updated after round ${last.r}, ${dateS(last.date)}.</p>`;
 
