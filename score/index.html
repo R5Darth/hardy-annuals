@@ -75,7 +75,11 @@ nav.tabs svg{width:22px;height:22px}
 .dots button{height:34px;border-radius:8px;border:1px solid var(--rule);background:#fff;color:var(--muted);font-size:14px;font-weight:600;padding:0;position:relative}
 .dots button.done{background:var(--pine);border-color:var(--pine);color:#fff}
 .dots button.here{background:var(--gorse);border-color:var(--gorse);color:var(--ink)}
-.dots button.clash::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--red)}
+.dots button.clash::after,.dots button.wait::after,.dots button.ok::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1.5px #fff}
+.dots button.clash::after{background:var(--red)}
+.dots button.wait::after{background:#f0a500}
+.dots button.ok::after{background:#7fd18b}
+.lamp{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 4px 0 10px;vertical-align:0}
 .hnav{display:flex;gap:10px}
 /* tables */
 table.sc{width:100%;border-collapse:collapse;font-size:15px;background:#fff;border:1px solid var(--rule);border-radius:12px;overflow:hidden}
@@ -352,8 +356,9 @@ function holeView(s) {
   }).join('');
   const dots = Array.from({ length: 18 }, (_, i) => {
     const n = i + 1, done = g.players.length && g.players.every(id => myCopy(s, id, n) != null);
-    const clash = g.players.some(id => (s.cards[id] || { conflicts: {} }).conflicts[n]);
-    return `<button class="${n === h ? 'here' : done ? 'done' : ''}${clash ? ' clash' : ''}" aria-label="Go to hole ${n}" data-act="hole" data-h="${n}">${n}</button>`;
+    const lamp = holeLamp(s, g, n);
+    const said = { clash: ', phones disagree', wait: ', waiting for other phones', ok: ', all phones agree' }[lamp] || '';
+    return `<button class="${n === h ? 'here' : done ? 'done' : ''}${lamp ? ' ' + lamp : ''}" aria-label="Go to hole ${n}${said}" data-act="hole" data-h="${n}">${n}</button>`;
   }).join('');
   const missing = g.players.some(id => myCopy(s, id, h) == null);
   const next = h === 18 ? null : h + 1;
@@ -362,10 +367,27 @@ function holeView(s) {
     <div class="row" style="justify-content:space-between;margin:-4px 0 6px"><span class="small">${esc(g.time)} group</span>
       <button class="btn ghost" style="min-height:40px;padding:0 4px" data-act="go" data-view="tee">Group &amp; BBM ›</button></div>
     <div class="stack">${rows}</div>
-    <p class="small" style="text-align:center;margin:8px 0 14px">${bolts(1)} = gets a shot here. Grey = not entered yet (shows par). Press − at 1 for a pick-up.</p>
-    <div class="dots" style="margin-bottom:12px">${dots}</div>
+    <p class="small" style="text-align:center;margin:8px 0 14px">${bolts(1)} = gets a shot here. Grey = not entered yet (shows par). − at 1 = pick-up.</p>
+    <div class="dots" style="margin-bottom:6px">${dots}</div>
+    <p class="small" style="margin:0 0 12px;text-align:center"><span class="lamp" style="background:#7fd18b;margin-left:0"></span>all phones agree<span class="lamp" style="background:#f0a500"></span>waiting<span class="lamp" style="background:var(--red)"></span>disagree – see Card</p>
     <div class="hnav"><button class="btn" style="flex:1;min-height:56px" data-act="hole" data-h="${h === 1 ? 18 : h - 1}">‹ ${h === 1 ? 18 : h - 1}</button>
     <button class="btn primary" style="flex:3;min-height:56px" data-act="next" ${g.submitted ? 'disabled' : ''}>${nextLabel}</button></div>`;
+}
+
+/** Traffic light for one hole: clash (phones disagree), ok (every phone in the group has it and they
+    agree), wait (entered somewhere but not on every phone yet), '' (nobody has entered it). */
+function holeLamp(s, g, h) {
+  if (!g.players.length) return '';
+  if (g.players.some(id => (s.cards[id] || { conflicts: {} }).conflicts[h])) return 'clash';
+  const phones = g.players.filter(ph => (g.skipped || []).indexOf(ph) < 0);
+  let any = false, all = true;
+  g.players.forEach(pid => {
+    const c = s.cards[pid] || { copies: {}, settled: {} }, st = c.settled[h], cp = c.copies[h] || {};
+    if (st || Object.keys(cp).length) any = true;
+    if (!st && phones.some(ph => !cp[ph])) all = false;
+  });
+  if (all) return 'ok';
+  return any ? 'wait' : '';
 }
 
 /* ---------------------------------------------------------------- card: check + submit */
