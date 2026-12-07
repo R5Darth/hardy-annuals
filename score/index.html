@@ -38,6 +38,8 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px s
 nav.tabs button{flex:1;min-height:56px;border:0;background:none;font-size:14px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav.tabs button[aria-current=page]{color:var(--pine);box-shadow:inset 0 3px 0 var(--pine)}
 nav.tabs svg{width:22px;height:22px}
+nav.tabs .emo{font-size:22px;line-height:24px;filter:saturate(1.1)}
+nav.tabs [aria-current=page] .emo{transform:scale(1.08)}
 nav.tabs a.tablink{flex:1;min-height:56px;font-size:14px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-decoration:none}
 .hero{background:var(--pine);color:var(--onpine);border-radius:16px;padding:14px 16px}
 .bbmcard{background:var(--gorsebg);border:1px solid #e9cf6a;border-radius:16px;padding:14px 16px;margin-bottom:6px}
@@ -303,19 +305,16 @@ function headSub(s) {
 }
 
 function navHtml(v, s) {
-  const ic = {
-    score: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 21V4"/><path d="M6 4l11 4-11 4"/></svg>',
-    card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
-    board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
-    admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>' };
-  ic.stats = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></svg>';
+  // Colour icons, as in the mock-up Craig picked.
+  const e = c => `<span class="emo" aria-hidden="true">${c}</span>`;
+  const ic = { score: e('⛳'), card: e('📝'), board: e('🥇'), admin: e('🏆'), results: e('🏆'), stats: e('📊') };
   const scoreView = (myGroup(s) && myGroup(s).confirmed) ? 'hole' : 'home';
   const b = (id, view, label) => `<button data-act="go" data-view="${view}" ${v === view || (id === 'score' && (v === 'hole' || v === 'tee' || v === 'home')) ? 'aria-current="page"' : ''}>${ic[id]}${label}</button>`;
-  const stats = `<a class="tablink" href="${STATS_URL}" target="_blank" rel="noopener">${ic.stats}Stats</a>`;
-  if (!D.me || !entered(D.me) || !roundDay())      // between rounds (or not playing): the landing page and the stats
-    return b('score', 'home', 'Round') + (roundDay() ? b('board', 'board', 'Board') : '') + stats;
+  const link = (id, hash, label) => `<a class="tablink" href="${STATS_URL}${hash}" target="_blank" rel="noopener">${ic[id]}${label}</a>`;
+  if (!D.me || !entered(D.me) || !roundDay())      // between rounds (or not playing): landing page, last results, stats
+    return b('score', 'home', 'Round') + (roundDay() ? b('board', 'board', 'Board') : link('results', '#rounds', 'Results')) + link('stats', '', 'Stats');
   return b('score', scoreView, 'Score') + b('card', 'card', 'Card') + b('board', 'board', 'Board')
-    + (isAdmin() && D.round.appResults !== false ? b('admin', 'admin', 'Results') : stats);
+    + (isAdmin() && D.round.appResults !== false ? b('admin', 'admin', 'Results') : link('stats', '', 'Stats'));
 }
 
 function noRound() {
