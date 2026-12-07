@@ -156,7 +156,12 @@ function myGroup(s) { s = s || state(); return s.groups.find(g => g.players.inde
 function teeOf(pid) { const p = P(pid); return D.round.tees[p.tee || D.round.tee]; }
 function phOf(pid) { const p = P(pid); return typeof p.ph === 'number' ? p.ph : 0; }
 function shots(pid, h) { return HA.shotsOnHole(phOf(pid), teeOf(pid).si[h - 1]); }
-function myCopy(s, pid, h) { const c = ((s.cards[pid] || {}).copies || {})[h] || {}; return c[D.me] ? c[D.me].v : null; }
+function myCopy(s, pid, h) {          // what this phone shows: its own entry, or the group's decision if that came later
+  const card = s.cards[pid] || {}, c = (card.copies || {})[h] || {}, st = (card.settled || {})[h];
+  const mine = c[D.me];
+  if (st && (!mine || mine.ts <= st.ts)) return st.v;
+  return mine ? mine.v : null;
+}
 function bestValue(s, pid, h) {             // for the live board: agreed, else my copy, else anyone's
   const card = s.cards[pid]; if (!card) return null;
   if (card.holes[h - 1] != null) return card.holes[h - 1];
