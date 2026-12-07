@@ -8,7 +8,7 @@
  *   id    unique per event (the phone makes it) – sending the same event twice is harmless
  *   ts    phone clock, ms – orders a player's own changes
  *   by    player id of the phone's owner
- *   type  score | settle | move | confirm | bbm | submit | unsubmit | results
+ *   type  score | settle | move | confirm | bbm | skip | submit | unsubmit | results
  *
  *   score    {player, hole (1-18), strokes}  strokes: whole number, 0 = picked up, null = clear
  *   settle   {player, hole, strokes}         phones disagreed; the group agrees this score.
@@ -16,6 +16,11 @@
  *   move     {player, group}                 group key, or null = not playing (no-show)
  *   confirm  {group}                         the group's line-up is confirmed on the tee
  *   bbm      {player, in: true|false}        enter / withdraw from Big Boy Money
+ *   skip     {group, player}                 that player's phone is dead / not being used: the group
+ *                                            can submit without waiting for it
+ *
+ * A group can only submit when EVERY phone in the group (players in the group, less any skipped)
+ * has a score for every player on every hole, and they all agree (or the group has settled it).
  *   submit   {group}                         the group's cards are finished
  *   unsubmit {group}                         admin only – reopen a submitted group
  *   results  {mode: 'preview'|'send'|'trial'} admin only – ask the PC
@@ -41,7 +46,7 @@ var HA = (function () {
     // Groups start from the club draw.
     var groups = {}, order = [];
     (round.groups || []).forEach(function (g) {
-      groups[g.key] = { key: g.key, time: g.time, players: g.players.slice(), confirmed: false,
+      groups[g.key] = { key: g.key, time: g.time, players: g.players.slice(), skipped: {}, confirmed: false,
                         confirmedAt: null, confirmedBy: null, submitted: false, submittedBy: null,
                         submittedAt: null };
       order.push(g.key);
@@ -114,6 +119,14 @@ var HA = (function () {
           settled[e.player][e.hole] = { v: e.strokes, ts: e.ts, by: e.by };
           return;
 
+        case 'skip':
+          g = groups[e.group];
+          if (!g || g.players.indexOf(e.player) < 0) { ignored.push([e.id, 'not in that group']); return; }
+          if (g.players.indexOf(e.by) < 0 && !isAdmin(round, e.by)) { ignored.push([e.id, 'only the group can do that']); return; }
+          if (g.submitted) { ignored.push([e.id, 'group already submitted']); return; }
+          g.skipped[e.player] = true;
+          return;
+
         case 'submit':
           g = groups[e.group];
           if (!g) { ignored.push([e.id, 'unknown group']); return; }
@@ -154,6 +167,7 @@ var HA = (function () {
       var g = groups[k];
       return { key: g.key, time: g.time, players: g.players, confirmed: g.confirmed,
                confirmedBy: g.confirmedBy, submitted: g.submitted, submittedBy: g.submittedBy,
+               skipped: Object.keys(g.skipped).filter(function (p) { return g.players.indexOf(p) >= 0; }),
                problems: g.submitted ? [] : cardProblems(g, copies, settled) };
     });
     var playing = [];
@@ -201,6 +215,19 @@ var HA = (function () {
       }
       if (clash.length) out.push(pid + ': phones disagree on hole ' + clash.join(', '));
       if (missing.length) out.push(pid + ': no score on hole ' + missing.join(', '));
+    });
+    // Every phone in the group must have the whole card (a settled hole counts for everyone).
+    g.players.forEach(function (phone) {
+      if ((g.skipped || {})[phone]) return;
+      var waiting = [];
+      for (var h = 1; h <= 18; h++) {
+        var gap = g.players.some(function (pid) {
+          var hv = holeValues(pid, h, copies, settled);
+          return !hv.settled && hv.live[phone] === undefined;
+        });
+        if (gap) waiting.push(h);
+      }
+      if (waiting.length) out.push('waiting for ' + phone + '\'s phone: hole ' + waiting.join(', '));
     });
     return out;
   }
