@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#174532">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hardy Annuals">
+<title>Hardy Annuals scoring</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--pine:#174532;--pine2:#1f5a41;--onpine:#f3f1e6;--onpine2:#b9cfbf;--paper:#fbfaf5;--ink:#15221b;--muted:#56665c;
+--rule:#dcdfd5;--rule2:#efefe8;--red:#c42b23;--gorse:#f2c12e;--gorsebg:#fff7d6;--okbg:#e6f2e6;--okline:#9fcca2;--grey:#9aa59e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font:16px/1.4 Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;
+  display:flex;flex-direction:column;min-height:100dvh}
+button{font:inherit;cursor:pointer;color:inherit}
+.cond{font-family:"Barlow Condensed","Arial Narrow",sans-serif}
+header{background:var(--pine);color:var(--onpine);padding:calc(10px + env(safe-area-inset-top)) 16px 12px;position:sticky;top:0;z-index:5}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.brand{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:17px;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:flex;align-items:center;gap:6px;font-size:13px;background:rgba(255,255,255,.12);padding:5px 10px;border-radius:999px;white-space:nowrap;border:0;color:var(--onpine)}
+.dot{width:8px;height:8px;border-radius:50%;background:#7fd18b;flex:none}
+.dot.wait{background:var(--gorse)}.dot.off{background:#d9a7a2}
+h1{margin:8px 0 0;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:40px;line-height:1}
+.sub{color:var(--onpine2);font-size:15px}
+main{flex:1;padding:14px 16px 96px;max-width:560px;width:100%;margin:0 auto}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--rule);display:flex;z-index:6;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;min-height:56px;border:0;background:none;font-size:14px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav.tabs button[aria-current=page]{color:var(--pine);box-shadow:inset 0 3px 0 var(--pine)}
+nav.tabs svg{width:22px;height:22px}
+.card{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:12px 14px}
+.stack{display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.name{font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.small{font-size:13px;color:var(--muted)}
+.muted{color:var(--muted)}
+.btn{min-height:48px;border-radius:12px;border:1px solid var(--rule);background:#fff;padding:0 16px;font-size:16px;font-weight:600}
+.btn.primary{background:var(--pine);border-color:var(--pine);color:#fff}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn.gold{background:var(--gorse);border-color:var(--gorse);color:var(--ink)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--pine)}
+.btn.dashed{border:2px dashed var(--pine);background:transparent;color:var(--pine)}
+.btn.big{min-height:58px;font-size:18px;border-radius:14px;width:100%}
+.btn:disabled{background:#c9cfc9;border-color:#c9cfc9;color:#4d5a52;cursor:default}
+.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:#fff;font-size:15px}
+.me{border:2px solid var(--gorse)!important}
+.bbm{display:inline-flex;align-items:center;justify-content:center;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:11px;
+  letter-spacing:.03em;background:var(--gorse);color:var(--ink);border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:2px;line-height:1.3}
+.sect{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;color:var(--pine);margin:14px 0 6px}
+.note{padding:12px 14px;border-radius:14px;font-size:15px}
+.note.warn{background:var(--gorsebg);border:1px solid #e9cf6a}
+.note.ok{background:var(--okbg);border:1px solid var(--okline)}
+.note.info{background:#eef2ee;border:1px solid var(--rule)}
+/* hole screen */
+.hhead{display:flex;justify-content:space-between;align-items:baseline}
+.hno{font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:48px;line-height:1}
+.prow{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:#fff;border:1px solid var(--rule)}
+.step{width:48px;height:48px;border-radius:50%;font-size:26px;line-height:1;flex:none;display:flex;align-items:center;justify-content:center}
+.step.minus{border:2px solid var(--pine);background:#fff;color:var(--pine)}
+.step.plus{border:0;background:var(--pine);color:#fff}
+.num{width:46px;text-align:center;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:40px;line-height:1;flex:none}
+.num.unset{color:var(--grey)}.num.pu{font-size:24px}
+.pts{width:38px;text-align:right;flex:none}
+.pts b{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:28px;line-height:1;color:var(--red)}
+.dots{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+.dots button{height:34px;border-radius:8px;border:1px solid var(--rule);background:#fff;color:var(--muted);font-size:14px;font-weight:600;padding:0;position:relative}
+.dots button.done{background:var(--pine);border-color:var(--pine);color:#fff}
+.dots button.here{background:var(--gorse);border-color:var(--gorse);color:var(--ink)}
+.dots button.clash::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--red)}
+.hnav{display:flex;gap:10px}
+/* tables */
+table.sc{width:100%;border-collapse:collapse;font-size:15px;background:#fff;border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+table.sc th{font-size:12px;color:var(--muted);font-weight:600;text-align:center;padding:6px 2px;border-bottom:1px solid var(--rule)}
+table.sc td{text-align:center;padding:5px 2px;border-bottom:1px solid var(--rule2)}
+table.sc td:first-child,table.sc th:first-child{text-align:left;padding-left:10px;color:var(--muted)}
+table.sc td.x{background:#fff0a8;font-weight:700}
+table.sc sup{color:var(--red);font-size:11px;margin-left:1px}
+table.sc tr.tot td{font-weight:700;border-bottom:0}
+.board{background:#fff;border:1px solid var(--rule);border-radius:14px;overflow:hidden}
+.brow{display:grid;grid-template-columns:38px minmax(0,1fr) 46px 46px;align-items:center;min-height:46px;padding:0 12px;border-bottom:1px solid var(--rule2)}
+.brow.head{min-height:34px;font-size:12px;color:var(--muted);font-weight:600}
+.brow .p{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px}
+.brow .t{text-align:center;font-size:14px;color:var(--muted)}
+.brow .s{text-align:right;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:22px;color:var(--red)}
+.brow.mine{background:var(--gorsebg)}
+.seg{display:flex;gap:6px;margin-bottom:12px}
+.seg button{flex:1;min-height:44px;border-radius:999px;border:1px solid var(--rule);background:#fff;font-size:15px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--pine);border-color:var(--pine);color:#fff}
+/* sheet */
+.veil{position:fixed;inset:0;background:rgba(10,25,18,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--paper);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:85dvh;overflow:auto}
+.sheet h2{margin:0 0 6px;font-family:"Barlow Condensed",sans-serif;font-size:28px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;z-index:30;font-size:15px;max-width:90%}
+.whogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.whogrid button{min-height:52px;text-align:left;padding:0 14px;border-radius:12px;background:#fff;border:1px solid var(--rule);font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:focus-visible{outline:3px solid var(--gorse);outline-offset:2px}
+.out{opacity:.65}
+.strike{text-decoration:line-through}
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<main id="app" aria-live="polite"><p class="muted">Loading…</p></main>
+<nav class="tabs" id="tabs" hidden></nav>
+<div id="layer"></div>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script>
+'use strict';
+/* ============================================================ setup */
+const CFG = window.HA_CONFIG || {};
+const QS = new URLSearchParams(location.search);
+const STORE = QS.get('store') || CFG.store;
+const POLL = (CFG.pollSeconds || 15) * 1000;
+const KEY = 'ha-scoring-v1';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+let D = load();                 // everything kept on the phone
+let STATE = null, STATE_KEY = '';
+let syncing = false, lastOk = 0, lastErr = '', timer = null, toastTimer = null;
+let ui = { boardTab: 'round', sheet: null, waitingFor: null };
+
+function load() {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return d; } catch (e) {}
+  return { v: 1, me: null, roundId: null, round: null, version: '', events: [], since: 0, pending: [], view: null, hole: 1, homeHint: false };
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { toast('Phone storage is full – scores may not be kept'); } }
+
+/* ============================================================ state */
+function state() {
+  if (!D.round) return null;
+  const k = D.events.length + ':' + D.pending.length + ':' + (D.events.length ? D.events[D.events.length - 1].id : '') + ':' + D.version + ':' + (D.pending.length ? D.pending[D.pending.length - 1].id : '');
+  if (k !== STATE_KEY) { STATE = HA.derive(D.round, D.events.concat(D.pending)); STATE_KEY = k; }
+  return STATE;
+}
+const P = id => (D.round.players || []).find(p => p.id === id) || { id, name: id };
+const isAdmin = () => D.me && (D.round.admins || []).indexOf(D.me) >= 0;
+function myGroup(s) { s = s || state(); return s.groups.find(g => g.players.indexOf(D.me) >= 0) || null; }
+function teeOf(pid) { const p = P(pid); return D.round.tees[p.tee || D.round.tee]; }
+function phOf(pid) { const p = P(pid); return typeof p.ph === 'number' ? p.ph : 0; }
+function shots(pid, h) { return HA.shotsOnHole(phOf(pid), teeOf(pid).si[h - 1]); }
+function myCopy(s, pid, h) { const c = ((s.cards[pid] || {}).copies || {})[h] || {}; return c[D.me] ? c[D.me].v : null; }
+function bestValue(s, pid, h) {             // for the live board: agreed, else my copy, else anyone's
+  const card = s.cards[pid]; if (!card) return null;
+  if (card.holes[h - 1] != null) return card.holes[h - 1];
+  const mine = myCopy(s, pid, h); if (mine != null) return mine;
+  const st = card.settled[h]; if (st) return st.v;
+  const c = card.copies[h] || {}; const k = Object.keys(c)[0]; return k ? c[k].v : null;
+}
+function pointsFor(s, pid, from, to) {
+  let pts = 0, thru = 0; const t = teeOf(pid);
+  for (let h = from; h <= to; h++) { const v = bestValue(s, pid, h); if (v == null) continue; thru++; pts += HA.points(v, t.pars[h - 1], shots(pid, h)); }
+  return { pts, thru };
+}
+const nm = id => esc(P(id).name);
+const shortName = id => { const n = P(id).short || P(id).name; const w = n.split(' '); return w.length > 1 && !P(id).short ? w[0][0] + ' ' + w.slice(1).join(' ') : n; };
+const sn = id => esc(shortName(id));
+const badge = (s, id) => s.bbm.indexOf(id) >= 0 ? '<span class="bbm" title="In the Big Boy Money">BBM</span>' : '';
+
+/* ============================================================ events + sync */
+function add(type, fields) {
+  const ev = Object.assign({ id: uid(), round: D.roundId, by: D.me, type, ts: Date.now() }, fields);
+  D.pending.push(ev); save(); render(); soon();
+  return ev;
+}
+function soon() { clearTimeout(timer); timer = setTimeout(sync, 1200); }
+
+async function call(url, opts) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  try { const r = await fetch(url, Object.assign({ signal: ctl.signal, cache: 'no-store' }, opts)); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+
+async function sync() {
+  if (syncing || !STORE || /PASTE_/.test(STORE)) { if (!STORE || /PASTE_/.test(STORE)) lastErr = 'No store set up yet'; return; }
+  syncing = true; clearTimeout(timer);
+  try {
+    const out = D.pending.filter(e => e.round === D.roundId);
+    if (out.length) {
+      const r = await call(STORE, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'events', events: out }) });
+      if (!r.ok) throw new Error(r.error || 'store said no');
+      const got = new Set(r.accepted);
+      D.pending = D.pending.filter(e => !got.has(e.id));
+      // keep them in our list until the store sends them back in the sync below
+      out.filter(e => got.has(e.id)).forEach(e => { if (!D.events.some(x => x.id === e.id)) D.events.push(Object.assign({}, e, { seq: Infinity, local: true })); });
+    }
+    let r = await call(STORE + '?action=sync&since=' + D.since + '&v=' + encodeURIComponent(D.version || ''));
+    if (!r.ok) throw new Error(r.error || 'store said no');
+    if (r.round === null && !r.roundId) { D.round = null; D.roundId = null; save(); lastOk = Date.now(); lastErr = ''; return; }
+    if (r.roundId !== D.roundId) {             // a new week: start again
+      D.roundId = r.roundId; D.events = []; D.since = 0; D.pending = []; D.view = null; D.hole = 1;
+      r = await call(STORE + '?action=sync&since=0');
+    }
+    if (r.round) { D.round = r.round; D.version = r.version || ''; }
+    const byId = new Map(D.events.map(e => [e.id, e]));
+    r.events.forEach(e => byId.set(e.id, e));
+    D.events = [...byId.values()].sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    D.since = r.events.reduce((m, e) => Math.max(m, e.seq || 0), D.since);
+    D.pc = r.pc || null;
+    lastOk = Date.now(); lastErr = '';
+    save();
+  } catch (e) {
+    lastErr = e.name === 'AbortError' ? 'No signal' : (navigator.onLine === false ? 'No signal' : String(e.message || e));
+  } finally {
+    syncing = false; render();
+    timer = setTimeout(sync, D.pending.length ? 8000 : POLL);
+  }
+}
+addEventListener('online', () => sync());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+
+/* ============================================================ rendering */
+function render() {
+  const s = state();
+  renderHeader(s);
+  const app = $('#app'), tabs = $('#tabs');
+  if (!D.round) { tabs.hidden = true; app.innerHTML = noRound(); return; }
+  if (!D.me || !D.round.players.some(p => p.id === D.me)) { D.me = null; tabs.hidden = true; app.innerHTML = whoView(s); return; }
+  let v = D.view;
+  if (!v) { const g = myGroup(s); v = g && g.confirmed ? 'hole' : 'tee'; }
+  if (v === 'admin' && !isAdmin()) v = 'tee';
+  tabs.hidden = false; tabs.innerHTML = navHtml(v, s);
+  app.innerHTML = ({ tee: teeView, hole: holeView, card: cardView, board: boardView, admin: adminView })[v](s);
+  if (ui.sheet) $('#layer').innerHTML = ui.sheet(s); else $('#layer').innerHTML = '';
+}
+
+function renderHeader(s) {
+  const n = D.pending.length;
+  let dot = 'dot', text = 'All sent';
+  if (lastErr && n) { dot += ' off'; text = 'Saved · ' + n + ' waiting for signal'; }
+  else if (n) { dot += ' wait'; text = 'Saved · ' + n + ' to send'; }
+  else if (lastErr) { dot += ' off'; text = lastErr === 'No signal' ? 'No signal' : 'Can’t reach store'; }
+  const r = D.round;
+  const title = r ? esc(r.title || 'Hardy Annuals') : 'Hardy Annuals';
+  $('#hdr').innerHTML = `<div class="hrow"><span class="brand">${title}</span>
+    <button class="pill" data-act="sync" aria-label="Sync now: ${esc(text)}"><span class="${dot}"></span>${esc(text)}</button></div>
+    ${headSub(s)}`;
+}
+function headSub(s) {
+  if (!D.round || !D.me) return '';
+  const v = D.view || '';
+  if (v === 'hole' || (!v && myGroup(s) && myGroup(s).confirmed)) {
+    const t = teeOf(D.me), h = D.hole;
+    return `<div class="hhead" style="margin-top:6px"><span class="hno">Hole ${h}</span><span class="sub">Par ${t.pars[h-1]} · SI ${t.si[h-1]}</span></div>`;
+  }
+  return `<div class="row" style="margin-top:8px;justify-content:space-between"><span class="sub">${nm(D.me)}${badge(s, D.me)}</span>
+    <button class="btn ghost" style="min-height:36px;color:var(--gorse);padding:0" data-act="switch">Not you?</button></div>`;
+}
+
+function navHtml(v, s) {
+  const ic = {
+    score: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 21V4"/><path d="M6 4l11 4-11 4"/></svg>',
+    card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+    board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
+    admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>' };
+  const scoreView = (myGroup(s) && myGroup(s).confirmed) ? 'hole' : 'tee';
+  const b = (id, view, label) => `<button data-act="go" data-view="${view}" ${v === view || (id === 'score' && (v === 'hole' || v === 'tee')) ? 'aria-current="page"' : ''}>${ic[id]}${label}</button>`;
+  return b('score', scoreView, 'Score') + b('card', 'card', 'Card') + b('board', 'board', 'Board') + (isAdmin() ? b('admin', 'admin', 'Results') : '');
+}
+
+function noRound() {
+  return `<div class="stack" style="margin-top:10px"><h2 class="cond" style="margin:0;font-size:30px">No round open</h2>
+  <p class="muted">${lastErr ? esc(lastErr) + '. ' : ''}The next Saturday’s round appears here once the draw is in.</p>
+  <button class="btn primary" data-act="sync">Check again</button></div>`;
+}
+
+/* ---------------------------------------------------------------- who are you */
+function whoView(s) {
+  const inGroups = new Set(s.playing);
+  const groups = s.groups.filter(g => g.players.length).map(g => `<div class="stack" style="gap:6px;margin-bottom:14px">
+      <div class="sect" style="margin:0">${esc(g.time)}</div>
+      <div class="whogrid">${g.players.map(id => `<button data-act="me" data-id="${esc(id)}">${nm(id)}</button>`).join('')}</div></div>`).join('');
+  const rest = D.round.players.filter(p => !inGroups.has(p.id));
+  return `<h1 class="cond" style="color:var(--ink);margin:0 0 4px">Who are you?</h1>
+    <p class="muted" style="margin:0 0 14px">Tap your name. This phone remembers you.</p>${groups}
+    ${rest.length ? `<div class="sect">Entered, no tee time yet</div><div class="whogrid">${rest.map(p => `<button data-act="me" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>` : ''}
+    <p class="small" style="margin-top:18px">Not on the list? Enter the competition in the Scottish Golf app first, then come back.</p>`;
+}
+
+/* ---------------------------------------------------------------- tee: confirm group + BBM */
+function teeView(s) {
+  const g = myGroup(s);
+  const bbmIn = s.bbm.indexOf(D.me) >= 0;
+  const bbmClosed = g && g.confirmed;
+  const bbmCard = `<div class="card" style="margin-bottom:14px;${bbmIn ? 'border-color:#e9cf6a;background:var(--gorsebg)' : ''}">
+    <div class="row"><div class="grow"><div style="font-weight:700">Big Boy Money ${bbmIn ? '<span class="bbm">YOU’RE IN</span>' : ''}</div>
+    <div class="small">£${esc(D.round.bbmStake || 5)} cash on the day · best front 9 and back 9 · ${s.bbm.length} in so far</div></div>
+    ${bbmClosed ? '<span class="small">Closed</span>' : `<button class="btn ${bbmIn ? '' : 'gold'}" data-act="bbm-ask">${bbmIn ? 'Withdraw' : 'Enter'}</button>`}</div></div>`;
+  if (!g) {
+    const groups = s.groups.filter(x => !x.submitted);
+    return bbmCard + `<div class="note warn" style="margin-bottom:12px">You’re not in a group. Pick the group you’re playing with.</div>
+      <div class="stack">${groups.map(x => `<button class="btn" style="text-align:left;justify-content:flex-start;display:flex" data-act="join" data-g="${esc(x.key)}">${esc(x.time)} · ${x.players.map(nm).join(', ') || 'empty'}</button>`).join('')}</div>`;
+  }
+  const removed = s.noShows.filter(id => (D.round.groups.find(x => x.key === g.key) || { players: [] }).players.indexOf(id) >= 0);
+  const rows = g.players.map(id => `<div class="prow ${id === D.me ? 'me' : ''}"><div class="grow"><div class="name">${nm(id)}${id === D.me ? ' (you)' : ''}${badge(s, id)}</div>
+      <div class="small">Playing off ${phOf(id)}</div></div>
+      ${g.submitted ? '' : `<button class="chip" data-act="remove" data-id="${esc(id)}">Remove</button>`}</div>`).join('');
+  const gone = removed.map(id => `<div class="prow out" style="border-style:dashed"><div class="grow"><div class="name strike">${nm(id)}</div><div class="small">Not here</div></div>
+      <button class="btn ghost" data-act="undo-remove" data-id="${esc(id)}">Undo</button></div>`).join('');
+  return bbmCard + `<div class="sect" style="margin-top:0">${esc(g.time)} group${g.confirmed ? ' · confirmed' : ''}</div>
+    <p class="small" style="margin:0 0 8px">${g.confirmed ? 'You can still change the line-up until the cards are submitted.' : 'Check who’s actually here. You score everyone in the group.'}</p>
+    <div class="stack">${rows}${gone}
+    ${g.submitted ? '' : '<button class="btn dashed" data-act="add-sheet">+ Add a player who’s here</button>'}</div>
+    <div style="margin-top:18px">${g.confirmed
+      ? '<button class="btn big primary" data-act="go" data-view="hole">Back to scoring</button>'
+      : `<button class="btn big primary" data-act="confirm">Confirm group · start on hole 1</button><p class="small" style="text-align:center">Confirming closes Big Boy Money for this group.</p>`}</div>`;
+}
+
+/* ---------------------------------------------------------------- hole */
+function holeView(s) {
+  const g = myGroup(s);
+  if (!g) { D.view = 'tee'; return teeView(s); }
+  const h = D.hole, t = teeOf(D.me), par = t.pars[h - 1];
+  const rows = g.players.map(id => {
+    const mine = myCopy(s, id, h), tt = teeOf(id), pp = tt.pars[h - 1], sh = shots(id, h);
+    const shown = mine == null ? pp : mine;
+    const tot = pointsFor(s, id, 1, 18);
+    const numCls = 'num' + (mine == null ? ' unset' : '') + (mine === 0 ? ' pu' : '');
+    return `<div class="prow ${id === D.me ? 'me' : ''}">
+      <div class="grow"><div class="name">${sn(id)}${badge(s, id)}</div>
+      <div class="small">off ${phOf(id)} · ${sh ? sh + ' shot' + (sh > 1 ? 's' : '') : (sh < 0 ? 'gives a shot' : 'no shot')} · ${tot.pts} pts thru ${tot.thru}</div></div>
+      <button class="step minus" aria-label="One fewer for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="-1" ${g.submitted ? 'disabled' : ''}>−</button>
+      <div class="${numCls}" aria-label="${mine == null ? 'not entered' : mine === 0 ? 'picked up' : mine + ' strokes'}">${mine === 0 ? 'P/U' : shown}</div>
+      <button class="step plus" aria-label="One more for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="1" ${g.submitted ? 'disabled' : ''}>+</button>
+      <div class="pts">${mine == null ? '' : `<b>${HA.points(mine, pp, sh)}</b><span class="small">pts</span>`}</div></div>`;
+  }).join('');
+  const dots = Array.from({ length: 18 }, (_, i) => {
+    const n = i + 1, done = g.players.length && g.players.every(id => myCopy(s, id, n) != null);
+    const clash = g.players.some(id => (s.cards[id] || { conflicts: {} }).conflicts[n]);
+    return `<button class="${n === h ? 'here' : done ? 'done' : ''}${clash ? ' clash' : ''}" aria-label="Go to hole ${n}" data-act="hole" data-h="${n}">${n}</button>`;
+  }).join('');
+  const missing = g.players.some(id => myCopy(s, id, h) == null);
+  const next = h === 18 ? null : h + 1;
+  const nextLabel = missing ? (next ? `Save hole · on to ${next} ›` : 'Save hole · check cards ›') : (next ? `Hole ${next} ›` : 'Check cards ›');
+  return `${g.submitted ? '<div class="note ok" style="margin-bottom:10px">Cards submitted. Thanks!</div>' : ''}
+    <div class="row" style="justify-content:space-between;margin:-4px 0 6px"><span class="small">${esc(g.time)} group</span>
+      <button class="btn ghost" style="min-height:40px;padding:0 4px" data-act="go" data-view="tee">Group &amp; BBM ›</button></div>
+    <div class="stack">${rows}</div>
+    <p class="small" style="text-align:center;margin:8px 0 14px">Grey = not entered yet (shows par). Press − at 1 for a pick-up.</p>
+    <div class="dots" style="margin-bottom:12px">${dots}</div>
+    <div class="hnav"><button class="btn" style="flex:1;min-height:56px" data-act="hole" data-h="${h === 1 ? 18 : h - 1}">‹ ${h === 1 ? 18 : h - 1}</button>
+    <button class="btn primary" style="flex:3;min-height:56px" data-act="next" ${g.submitted ? 'disabled' : ''}>${nextLabel}</button></div>`;
+}
+
+/* ---------------------------------------------------------------- card: check + submit */
+function cardView(s) {
+  const g = myGroup(s);
+  if (!g || !g.players.length) return '<p class="muted">Join a group first.</p>';
+  const ids = g.players;
+  const ini = id => esc(P(id).name.split(' ').map(w => w[0]).join('').slice(0, 3));
+  const half = (from, label) => {
+    let body = '';
+    for (let h = from; h < from + 9; h++) {
+      body += `<tr><td>${h}</td>${ids.map(id => {
+        const c = s.cards[id], v = c.holes[h - 1] != null ? c.holes[h - 1] : myCopy(s, id, h);
+        const x = c.conflicts[h];
+        const t = teeOf(id);
+        return `<td class="${x ? 'x' : ''}">${v == null ? (x ? '?' : '·') : (v === 0 ? 'P' : v)}${v != null ? `<sup>${HA.points(v, t.pars[h - 1], shots(id, h))}</sup>` : ''}</td>`;
+      }).join('')}</tr>`;
+    }
+    return `<table class="sc"><thead><tr><th>${label}</th>${ids.map(id => `<th>${ini(id)}</th>`).join('')}</tr></thead><tbody>${body}
+      <tr class="tot"><td>pts</td>${ids.map(id => `<td>${pointsFor(s, id, from, from + 8).pts}</td>`).join('')}</tr></tbody></table>`;
+  };
+  const clashes = [];
+  ids.forEach(id => Object.keys(s.cards[id].conflicts).forEach(h => clashes.push([id, Number(h), s.cards[id].conflicts[h]])));
+  const clashHtml = clashes.map(([id, h, c]) => {
+    const vals = [...new Set(Object.values(c))].sort((a, b) => a - b);
+    const who = Object.keys(c).map(by => `${by === D.me ? 'your phone' : sn(by) + '’s phone'} says ${c[by] === 0 ? 'P/U' : c[by]}`).join(', ');
+    return `<div class="note warn stack"><div><b>Hole ${h}, ${nm(id)}:</b> ${who}.</div>
+      <div class="row">${vals.map(v => `<button class="btn" style="flex:1" data-act="settle" data-id="${esc(id)}" data-h="${h}" data-v="${v}">It was ${v === 0 ? 'a pick-up' : v}</button>`).join('')}</div></div>`;
+  }).join('');
+  const problems = g.problems || [];
+  const missing = problems.filter(p => /no score/.test(p));
+  const totals = ids.map(id => `<span><span class="muted">${sn(id)}</span> <b class="cond" style="font-size:22px">${pointsFor(s, id, 1, 18).pts}</b></span>`).join('');
+  return `${clashHtml ? `<div class="stack" style="margin-bottom:12px">${clashHtml}</div>` : ''}
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${half(1, 'Out')}${half(10, 'In')}</div>
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin:12px 2px">${totals}</div>
+    ${g.submitted ? `<div class="note ok">Submitted by ${nm(g.submittedBy)}. ${isAdmin() ? '<button class="btn ghost" data-act="unsubmit">Reopen</button>' : ''}</div>`
+      : `<p class="small" style="text-align:center">${clashes.length ? 'Sort out the difference above to submit.' : missing.length ? esc(missing.map(m => m.replace(/^([^:]+):/, (_, id) => P(id).name + ':')).join(' · ')) : 'All 18 holes in and every phone agrees.'}</p>
+      <button class="btn big primary" data-act="submit-ask" ${problems.length ? 'disabled' : ''}>Submit the group’s cards</button>`}`;
+}
+
+/* ---------------------------------------------------------------- live board */
+function boardView(s) {
+  const tab = ui.boardTab;
+  let ids = s.playing.slice();
+  let from = 1, to = 18;
+  if (tab !== 'round') { ids = ids.filter(id => s.bbm.indexOf(id) >= 0); if (tab === 'front') to = 9; else from = 10; }
+  const rows = ids.map(id => Object.assign({ id }, pointsFor(s, id, from, to))).sort((a, b) => b.pts - a.pts || b.thru - a.thru);
+  let lastPts = null, lastPos = 0;
+  const html = rows.map((r, i) => {
+    const pos = r.pts === lastPts ? lastPos : i + 1; lastPts = r.pts; lastPos = pos;
+    const tie = rows.filter(x => x.pts === r.pts).length > 1;
+    const g = s.groups.find(x => x.players.indexOf(r.id) >= 0);
+    const thru = g && g.submitted ? 'F' : (r.thru || '–');
+    return `<div class="brow ${r.id === D.me ? 'mine' : ''}"><span class="p">${tie ? 'T' : ''}${pos}</span>
+      <span class="name" style="font-size:16px">${nm(r.id)}${tab === 'round' ? badge(s, r.id) : ''}</span><span class="t">${thru}</span><span class="s">${r.pts}</span></div>`;
+  }).join('');
+  const twos = [];
+  s.playing.forEach(id => { for (let h = 1; h <= 18; h++) if (bestValue(s, id, h) === 2) twos.push(sn(id) + ' (' + h + ')'); });
+  const out = s.groups.filter(g => g.players.length && !g.submitted).length;
+  return `<div class="seg" role="group" aria-label="Board">
+      <button data-act="btab" data-t="round" aria-pressed="${tab === 'round'}">Round</button>
+      <button data-act="btab" data-t="front" aria-pressed="${tab === 'front'}">BBM front 9</button>
+      <button data-act="btab" data-t="back" aria-pressed="${tab === 'back'}">BBM back 9</button></div>
+    <div class="board"><div class="brow head"><span>Pos</span><span>Player</span><span style="text-align:center">Thru</span><span style="text-align:right">Pts</span></div>
+    ${html || '<div class="brow"><span></span><span class="muted">Nobody yet</span></div>'}</div>
+    <p class="small" style="margin-top:10px">${tab === 'round' ? `Twos so far: ${twos.join(', ') || 'none'}. ` : `${s.bbm.length} in the BBM. `}${out ? out + ' group' + (out > 1 ? 's' : '') + ' still out. ' : 'Everyone’s in. '}Unofficial until the results email goes out.</p>`;
+}
+
+/* ---------------------------------------------------------------- admin: results */
+function adminView(s) {
+  const pc = D.pc || {};
+  const out = s.groups.filter(g => g.players.length && !g.submitted);
+  const waitingOn = out.map(g => `${esc(g.time)}: ${g.players.map(nm).join(', ')}`).join('<br>');
+  const req = ui.waitingFor;
+  let body = '';
+  if (!s.allIn) {
+    body = `<div class="note warn"><b>Waiting on ${out.length} group${out.length === 1 ? '' : 's'}.</b><br>${waitingOn || 'No one has started yet.'}</div>`;
+  } else if (pc.stage === 'preview' && pc.preview && (!req || pc.requestId === req)) {
+    body = previewHtml(pc.preview);
+  } else if (pc.stage === 'sent' && (!req || pc.requestId === req)) {
+    body = `<div class="note ok"><b>${pc.trial ? 'Trial sent' : 'Results sent'}.</b> ${esc(pc.message || '')}</div>`;
+  } else if (pc.stage === 'error' && (!req || pc.requestId === req)) {
+    body = `<div class="note warn"><b>The PC hit a problem.</b> ${esc(pc.message || '')}</div><button class="btn big primary" data-act="results" data-mode="preview" style="margin-top:12px">Try again</button>`;
+  } else if (req) {
+    body = `<div class="note info">Asked the PC${pc.stage === 'working' ? ' – it’s working on it' : ''}… ${esc(pc.message || '')}</div>`;
+  } else {
+    body = `<div class="note ok"><b>All ${s.playing.length} cards are in.</b> ${s.noShows.length ? s.noShows.map(nm).join(', ') + ' removed on the tee.' : ''}</div>
+      <button class="btn big primary" style="margin-top:12px" data-act="results" data-mode="preview">Get the results preview</button>
+      <p class="small" style="text-align:center">The PC works it out from the spreadsheet. Nothing is sent yet.</p>`;
+  }
+  return `<div class="sect" style="margin-top:0">Results <span class="bbm" style="vertical-align:3px">ADMIN</span></div>${body}`;
+}
+function previewHtml(p) {
+  const money = v => '£' + Number(v).toFixed(2).replace(/\.00$/, '');
+  const sweep = (p.sweep || []).map(x => `<div class="row"><b style="width:38px">${esc(x.place)}</b><span class="grow">${esc(x.name)}</span><b>${esc(x.points)}</b><span style="width:64px;text-align:right">${money(x.amount)}</span></div>`).join('');
+  return `<div class="stack">
+    <div class="card"><div class="small" style="font-weight:600;text-transform:uppercase;letter-spacing:.05em">Sweep · ${esc(p.players)} players</div><div class="stack" style="gap:4px;margin-top:6px">${sweep}</div></div>
+    <div class="card" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+      <div><div class="small" style="font-weight:600;text-transform:uppercase">Twos</div>${esc(p.twos || 'None')}</div>
+      <div><div class="small" style="font-weight:600;text-transform:uppercase">BBM</div>${esc(p.bbm || 'Nobody in')}</div></div>
+    ${p.notes ? `<p class="small">${esc(p.notes)}</p>` : ''}
+    <button class="btn big red" data-act="send-ask">Send results to everyone</button>
+    <div class="row"><button class="btn" style="flex:1;color:var(--pine);border-color:var(--pine)" data-act="results" data-mode="trial">Trial to Craig &amp; Gordon</button>
+    <button class="btn" style="flex:1" data-act="go" data-view="card">Fix a card first</button></div></div>`;
+}
+
+/* ---------------------------------------------------------------- sheets */
+function sheet(html) { return `<div class="veil" data-act="close"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`; }
+const sheets = {
+  bbm: s => {
+    const inNow = s.bbm.indexOf(D.me) >= 0;
+    return sheet(inNow
+      ? `<h2>Withdraw from the BBM?</h2><p class="muted">You won’t be in this week’s pot.</p>
+         <div class="stack"><button class="btn big" data-act="bbm" data-in="0">Yes, take me out</button><button class="btn big ghost" data-act="close">Keep me in</button></div>`
+      : `<h2>Enter the Big Boy Money?</h2><p class="muted">£${esc(D.round.bbmStake || 5)} cash on the day. Half the pot to the best front 9, half to the best back 9.</p>
+         <div class="stack"><button class="btn big gold" data-act="bbm" data-in="1">Yes, I’m in · £${esc(D.round.bbmStake || 5)}</button><button class="btn big ghost" data-act="close">Not this week</button></div>`);
+  },
+  add: s => {
+    const g = myGroup(s);
+    const free = D.round.players.filter(p => s.playing.indexOf(p.id) < 0);
+    return sheet(`<h2>Add a player</h2><p class="muted">Only players entered for today are listed.</p>
+      <div class="stack">${free.map(p => `<button class="btn" style="text-align:left" data-act="add" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('') || '<p>Everyone entered is already in a group.</p>'}
+      <button class="btn ghost" data-act="close">Cancel</button></div>`);
+  },
+  submit: s => sheet(`<h2>Submit the cards?</h2><p class="muted">Once submitted, the scores are locked for your group.</p>
+      <div class="stack"><button class="btn big primary" data-act="submit">Submit</button><button class="btn big ghost" data-act="close">Not yet</button></div>`),
+  send: s => sheet(`<h2>Send to everyone?</h2><p class="muted">The results email goes to the whole league and the spreadsheet is updated.</p>
+      <div class="stack"><button class="btn big red" data-act="results" data-mode="send">Yes, send</button><button class="btn big ghost" data-act="close">Cancel</button></div>`),
+  home: s => sheet(`<h2>Keep it on your home screen</h2>
+      <p>It then opens like an app and remembers you.</p>
+      <p><b>iPhone:</b> tap the Share button, then <b>Add to Home Screen</b>.<br><b>Android:</b> tap the ⋮ menu, then <b>Add to Home screen</b> or <b>Install app</b>.</p>
+      <button class="btn big primary" data-act="close">Got it</button>`)
+};
+function openSheet(name) { ui.sheet = sheets[name]; render(); }
+function closeSheet() { ui.sheet = null; render(); }
+function toast(msg) { clearTimeout(toastTimer); let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; toastTimer = setTimeout(() => t.remove(), 3500); }
+
+/* ============================================================ actions */
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]');
+  if (!el || el.disabled) return;
+  if (el.classList.contains('veil') && ev.target !== el) return;   // a tap inside the sheet, not on the shade
+  const a = el.dataset.act, s = state();
+  const go = v => { D.view = v; save(); render(); scrollTo(0, 0); };
+  switch (a) {
+    case 'sync': sync(); toast('Checking…'); break;
+    case 'switch': D.me = null; D.view = null; save(); render(); break;
+    case 'me': D.me = el.dataset.id; D.view = null; save(); render();
+      if (!D.homeHint && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone) { D.homeHint = true; save(); openSheet('home'); }
+      break;
+    case 'go': ui.sheet = null; go(el.dataset.view); break;
+    case 'hole': D.hole = Number(el.dataset.h); go('hole'); break;
+    case 'join': add('move', { player: D.me, group: el.dataset.g }); break;
+    case 'remove': add('move', { player: el.dataset.id, group: null }); toast(P(el.dataset.id).name + ' removed'); break;
+    case 'undo-remove': add('move', { player: el.dataset.id, group: myGroup(s).key }); break;
+    case 'add-sheet': openSheet('add'); break;
+    case 'add': ui.sheet = null; add('move', { player: el.dataset.id, group: myGroup(s).key }); break;
+    case 'confirm': add('confirm', { group: myGroup(s).key }); D.hole = 1; go('hole'); break;
+    case 'bbm-ask': openSheet('bbm'); break;
+    case 'bbm': ui.sheet = null; add('bbm', { player: D.me, in: el.dataset.in === '1' }); toast(el.dataset.in === '1' ? 'You’re in the BBM. Bring £' + (D.round.bbmStake || 5) + ' cash.' : 'You’re out of the BBM.'); break;
+    case 'step': {
+      const id = el.dataset.id, h = D.hole, d = Number(el.dataset.d), cur = myCopy(s, id, h), par = teeOf(id).pars[h - 1];
+      let v = cur == null ? par + d : (cur === 0 ? (d > 0 ? 1 : 0) : cur + d);
+      if (v < 1 && cur !== 0) v = 0;            // − at 1 = picked up
+      if (v > 15) v = 15;
+      if (v !== cur) add('score', { player: id, hole: h, strokes: v });
+      break; }
+    case 'next': {
+      const g = myGroup(s), h = D.hole;
+      g.players.forEach(id => { if (myCopy(s, id, h) == null) add('score', { player: id, hole: h, strokes: teeOf(id).pars[h - 1] }); });
+      if (h === 18) go('card'); else { D.hole = h + 1; go('hole'); }
+      break; }
+    case 'settle': add('settle', { player: el.dataset.id, hole: Number(el.dataset.h), strokes: Number(el.dataset.v) }); break;
+    case 'submit-ask': openSheet('submit'); break;
+    case 'submit': ui.sheet = null; add('submit', { group: myGroup(s).key }); toast('Cards submitted'); break;
+    case 'unsubmit': add('unsubmit', { group: myGroup(s).key }); break;
+    case 'btab': ui.boardTab = el.dataset.t; render(); break;
+    case 'results': { ui.sheet = null; const e = add('results', { mode: el.dataset.mode }); ui.waitingFor = e.id; D.view = 'admin'; render(); break; }
+    case 'send-ask': openSheet('send'); break;
+    case 'close': closeSheet(); break;
+  }
+});
+
+/* ============================================================ start */
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+render();
+sync();
+</script>
+</body>
+</html>
