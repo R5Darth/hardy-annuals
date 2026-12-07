@@ -104,6 +104,8 @@ table.sc tr.tot td{font-weight:700;border-bottom:0}
 .whogrid button{min-height:52px;text-align:left;padding:0 14px;border-radius:12px;background:#fff;border:1px solid var(--rule);font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 :focus-visible{outline:3px solid var(--gorse);outline-offset:2px}
 .out{opacity:.65}
+.stars{flex-shrink:0;display:inline-flex;margin-left:5px;vertical-align:-2px}
+.stars svg{width:17px;height:17px;fill:#e0a800}
 .bolts{display:inline-flex;gap:0;margin-left:4px;flex-shrink:0;vertical-align:-2px;flex:none}
 .bolts svg{width:17px;height:17px;fill:#d49b00}
 table.sc .bolts{margin:0 1px 0 0;vertical-align:0}
@@ -171,6 +173,8 @@ const nm = id => esc(P(id).name);
 const shortName = id => { const n = P(id).short || P(id).name; const w = n.split(' '); return w.length > 1 && !P(id).short ? w[0][0] + ' ' + w.slice(1).join(' ') : n; };
 const sn = id => esc(shortName(id));
 const BOLT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 4 13.6h6.6L9.4 22 20 9.9h-6.9z"/></svg>';
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
+const stars = holes => holes.length ? `<span class="stars" role="img" aria-label="a two on ${holes.length > 1 ? 'holes ' : 'hole '}${holes.join(' and ')}">${STAR.repeat(holes.length)}</span>` : '';
 const bolts = n => n > 0 ? `<span class="bolts" role="img" aria-label="gets ${n} shot${n > 1 ? 's' : ''}">${BOLT.repeat(n)}</span>` : '';
 const badge = (s, id) => s.bbm.indexOf(id) >= 0 ? '<span class="bbm" title="In the Big Boy Money">BBM</span>' : '';
 
@@ -410,8 +414,10 @@ function boardView(s) {
     const tie = rows.filter(x => x.pts === r.pts).length > 1;
     const g = s.groups.find(x => x.players.indexOf(r.id) >= 0);
     const thru = g && g.submitted ? 'F' : (r.thru || '–');
+    const twosHere = [];
+    for (let h = from; h <= to; h++) if (bestValue(s, r.id, h) === 2) twosHere.push(h);
     return `<div class="brow ${r.id === D.me ? 'mine' : ''}"><span class="p">${tie ? 'T' : ''}${pos}</span>
-      <span class="name" style="font-size:16px">${nm(r.id)}${tab === 'round' ? badge(s, r.id) : ''}</span><span class="t">${thru}</span><span class="s">${r.pts}</span></div>`;
+      <span class="name" style="font-size:16px;display:flex;align-items:center"><span style="overflow:hidden;text-overflow:ellipsis">${nm(r.id)}</span>${tab === 'round' ? stars(twosHere) + badge(s, r.id) : ''}</span><span class="t">${thru}</span><span class="s">${r.pts}</span></div>`;
   }).join('');
   const twos = [];
   s.playing.forEach(id => { for (let h = 1; h <= 18; h++) if (bestValue(s, id, h) === 2) twos.push(sn(id) + ' (' + h + ')'); });
@@ -422,7 +428,7 @@ function boardView(s) {
       <button data-act="btab" data-t="back" aria-pressed="${tab === 'back'}">BBM back 9</button></div>
     <div class="board"><div class="brow head"><span>Pos</span><span>Player</span><span style="text-align:center">Thru</span><span style="text-align:right">Pts</span></div>
     ${html || '<div class="brow"><span></span><span class="muted">Nobody yet</span></div>'}</div>
-    <p class="small" style="margin-top:10px">${tab === 'round' ? `Twos so far: ${twos.join(', ') || 'none'}. ` : `${s.bbm.length} in the BBM. `}${out ? out + ' group' + (out > 1 ? 's' : '') + ' still out. ' : 'Everyone’s in. '}Unofficial until the results email goes out.</p>`;
+    <p class="small" style="margin-top:10px">${tab === 'round' ? (twos.length ? `${stars([0])} = a two. ` : 'No twos yet. ') : `${s.bbm.length} in the BBM. `}${out ? out + ' group' + (out > 1 ? 's' : '') + ' still out. ' : 'Everyone’s in. '}Unofficial until the results email goes out.</p>`;
 }
 
 /* ---------------------------------------------------------------- admin: results */
