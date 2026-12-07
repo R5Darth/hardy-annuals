@@ -1,0 +1,235 @@
+/**
+ * Hardy Annuals scoring app – core logic (shared by the Apps Script store and the tests).
+ *
+ * Everything that happens on a phone is an EVENT. The store keeps every event and works out
+ * the current state from them, so nothing is ever overwritten and every change can be traced.
+ *
+ * Event: {id, ts, round, by, type, ...}
+ *   id    unique per event (the phone makes it) – sending the same event twice is harmless
+ *   ts    phone clock, ms – orders a player's own changes
+ *   by    player id of the phone's owner
+ *   type  score | settle | move | confirm | bbm | submit | unsubmit | results
+ *
+ *   score    {player, hole (1-18), strokes}  strokes: whole number, 0 = picked up, null = clear
+ *   settle   {player, hole, strokes}         phones disagreed; the group agrees this score.
+ *                                            Copies entered before it no longer count.
+ *   move     {player, group}                 group key, or null = not playing (no-show)
+ *   confirm  {group}                         the group's line-up is confirmed on the tee
+ *   bbm      {player, in: true|false}        enter / withdraw from Big Boy Money
+ *   submit   {group}                         the group's cards are finished
+ *   unsubmit {group}                         admin only – reopen a submitted group
+ *   results  {mode: 'preview'|'send'|'trial'} admin only – ask the PC
+ */
+
+var HA = (function () {
+  'use strict';
+
+  function byOrder(a, b) {
+    // Phone clock first, then the order the store received them.
+    return (a.ts - b.ts) || ((a.seq || 0) - (b.seq || 0));
+  }
+
+  function isAdmin(round, playerId) {
+    return (round.admins || []).indexOf(playerId) >= 0;
+  }
+
+  /** Work out the round's state from the published round and its events. */
+  function derive(round, events) {
+    var players = {};
+    (round.players || []).forEach(function (p) { players[p.id] = p; });
+
+    // Groups start from the club draw.
+    var groups = {}, order = [];
+    (round.groups || []).forEach(function (g) {
+      groups[g.key] = { key: g.key, time: g.time, players: g.players.slice(), confirmed: false,
+                        confirmedAt: null, confirmedBy: null, submitted: false, submittedBy: null,
+                        submittedAt: null };
+      order.push(g.key);
+    });
+    function groupOf(pid) {
+      for (var i = 0; i < order.length; i++) if (groups[order[i]].players.indexOf(pid) >= 0) return groups[order[i]];
+      return null;
+    }
+
+    var bbm = {};
+    (round.bbm || []).forEach(function (pid) { bbm[pid] = { in: true, source: 'email' }; });
+
+    var copies = {};      // copies[player][hole][by] = {v, ts}
+    var settled = {};     // settled[player][hole] = {v, ts, by}
+    var noShows = {};
+    var ignored = [];
+    var requests = [];
+
+    events.slice().sort(byOrder).forEach(function (e) {
+      var g;
+      switch (e.type) {
+        case 'move':
+          if (!players[e.player]) { ignored.push([e.id, 'unknown player']); return; }
+          g = groupOf(e.player);
+          if (g && g.submitted) { ignored.push([e.id, 'group already submitted']); return; }
+          if (g) g.players.splice(g.players.indexOf(e.player), 1);
+          if (e.group && groups[e.group]) {
+            if (groups[e.group].submitted) { ignored.push([e.id, 'group already submitted']); return; }
+            groups[e.group].players.push(e.player);
+            delete noShows[e.player];
+          } else {
+            noShows[e.player] = { by: e.by, ts: e.ts };
+          }
+          return;
+
+        case 'confirm':
+          g = groups[e.group];
+          if (!g) { ignored.push([e.id, 'unknown group']); return; }
+          if (!g.confirmed) { g.confirmed = true; g.confirmedAt = e.ts; g.confirmedBy = e.by; }
+          return;
+
+        case 'bbm':
+          if (!players[e.player]) { ignored.push([e.id, 'unknown player']); return; }
+          g = groupOf(e.player);
+          // Entries close for a player once their group is confirmed on the tee (for everyone,
+          // admins included; a late change is made on the PC with `bbm late`).
+          if (g && g.confirmed && e.ts > g.confirmedAt) {
+            ignored.push([e.id, 'BBM closed – group already on the tee']); return;
+          }
+          bbm[e.player] = { in: !!e.in, source: 'app', by: e.by, ts: e.ts };
+          return;
+
+        case 'score':
+          if (!players[e.player] || !(Number.isInteger(e.hole) && e.hole >= 1 && e.hole <= 18)) { ignored.push([e.id, 'bad score']); return; }
+          g = groupOf(e.player);
+          if (g && g.submitted && !isAdmin(round, e.by)) { ignored.push([e.id, 'group already submitted']); return; }
+          var s = e.strokes;
+          if (s !== null && !(Number.isInteger(s) && s >= 0 && s <= 15)) { ignored.push([e.id, 'bad strokes']); return; }
+          copies[e.player] = copies[e.player] || {};
+          copies[e.player][e.hole] = copies[e.player][e.hole] || {};
+          if (s === null) delete copies[e.player][e.hole][e.by];
+          else copies[e.player][e.hole][e.by] = { v: s, ts: e.ts };
+          return;
+
+        case 'settle':
+          if (!players[e.player] || !(Number.isInteger(e.hole) && e.hole >= 1 && e.hole <= 18) || !(Number.isInteger(e.strokes) && e.strokes >= 0)) { ignored.push([e.id, 'bad settle']); return; }
+          g = groupOf(e.player);
+          if (g && g.submitted && !isAdmin(round, e.by)) { ignored.push([e.id, 'group already submitted']); return; }
+          settled[e.player] = settled[e.player] || {};
+          settled[e.player][e.hole] = { v: e.strokes, ts: e.ts, by: e.by };
+          return;
+
+        case 'submit':
+          g = groups[e.group];
+          if (!g) { ignored.push([e.id, 'unknown group']); return; }
+          var problem = cardProblems(g, copies, settled)[0];
+          if (problem) { ignored.push([e.id, 'not ready: ' + problem]); return; }
+          g.submitted = true; g.submittedBy = e.by; g.submittedAt = e.ts;
+          return;
+
+        case 'unsubmit':
+          g = groups[e.group];
+          if (!g || !isAdmin(round, e.by)) { ignored.push([e.id, 'admins only']); return; }
+          g.submitted = false;
+          return;
+
+        case 'results':
+          if (!isAdmin(round, e.by)) { ignored.push([e.id, 'admins only']); return; }
+          requests.push({ id: e.id, by: e.by, ts: e.ts, mode: e.mode });
+          return;
+
+        default:
+          ignored.push([e.id, 'unknown type']);
+      }
+    });
+
+    // The agreed card for every player, and any holes where phones disagree.
+    var cards = {};
+    Object.keys(players).forEach(function (pid) {
+      var holes = [], conflicts = {};
+      for (var h = 1; h <= 18; h++) {
+        var hv = holeValues(pid, h, copies, settled);
+        if (hv.vals.length === 1) holes.push(hv.vals[0]);
+        else { holes.push(null); if (hv.vals.length > 1) conflicts[h] = hv.live; }
+      }
+      cards[pid] = { holes: holes, conflicts: conflicts, copies: copies[pid] || {}, settled: settled[pid] || {} };
+    });
+
+    var groupList = order.map(function (k) {
+      var g = groups[k];
+      return { key: g.key, time: g.time, players: g.players, confirmed: g.confirmed,
+               confirmedBy: g.confirmedBy, submitted: g.submitted, submittedBy: g.submittedBy,
+               problems: g.submitted ? [] : cardProblems(g, copies, settled) };
+    });
+    var playing = [];
+    groupList.forEach(function (g) { playing = playing.concat(g.players); });
+    var outstanding = groupList.filter(function (g) { return g.players.length && !g.submitted; })
+                               .map(function (g) { return g.key; });
+
+    return {
+      round: round.id,
+      groups: groupList,
+      cards: cards,
+      bbm: Object.keys(bbm).filter(function (p) { return bbm[p].in; }),
+      bbmDetail: bbm,
+      noShows: Object.keys(noShows),
+      playing: playing,
+      allIn: playing.length > 0 && outstanding.length === 0,
+      outstanding: outstanding,
+      requests: requests,
+      ignored: ignored
+    };
+  }
+
+  /** The scores that count for one hole: a settled score plus any copies entered after it. */
+  function holeValues(pid, h, copies, settled) {
+    var c = ((copies[pid] || {})[h]) || {};
+    var st = ((settled[pid] || {})[h]) || null;
+    var live = {};
+    Object.keys(c).forEach(function (by) { if (!st || c[by].ts > st.ts) live[by] = c[by].v; });
+    var vals = Object.keys(live).map(function (k) { return live[k]; });
+    if (st) vals.push(st.v);
+    return { vals: uniq(vals), live: live, settled: st };
+  }
+
+  /** Why a group can't submit yet (empty list = ready). */
+  function cardProblems(g, copies, settled) {
+    var out = [];
+    if (!g.players.length) return out;
+    settled = settled || {};
+    g.players.forEach(function (pid) {
+      var missing = [], clash = [];
+      for (var h = 1; h <= 18; h++) {
+        var vals = holeValues(pid, h, copies, settled).vals;
+        if (vals.length === 0) missing.push(h);
+        else if (vals.length > 1) clash.push(h);
+      }
+      if (clash.length) out.push(pid + ': phones disagree on hole ' + clash.join(', '));
+      if (missing.length) out.push(pid + ': no score on hole ' + missing.join(', '));
+    });
+    return out;
+  }
+
+  function uniq(a) {
+    var seen = {}, out = [];
+    a.forEach(function (v) { var k = String(v); if (!seen[k]) { seen[k] = 1; out.push(v); } });
+    return out;
+  }
+
+  // ------------------------------------------------------------------ scoring helpers
+  /** Shots received on a hole: the same banding the league uses. */
+  function shotsOnHole(playingHcp, si) {
+    if (playingHcp < 0) {
+      var plus = -playingHcp;
+      return si > 18 - plus ? -1 : 0;
+    }
+    var full = Math.floor(playingHcp / 18), rem = playingHcp - full * 18;
+    return full + (si <= rem ? 1 : 0);
+  }
+
+  /** Stableford points for one hole (0 strokes = picked up = 0 points). */
+  function points(strokes, par, shots) {
+    if (strokes === null || strokes === undefined || strokes === 0) return 0;
+    return Math.max(0, par + shots - strokes + 2);
+  }
+
+  return { derive: derive, cardProblems: cardProblems, shotsOnHole: shotsOnHole, points: points,
+           isAdmin: isAdmin };
+})();
+
+if (typeof module !== 'undefined') module.exports = HA;
