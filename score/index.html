@@ -397,12 +397,27 @@ function cardView(s) {
   }).join('');
   const problems = g.problems || [];
   const missing = problems.filter(p => /no score/.test(p));
+  // Phones in the group that haven't got the whole card yet (they must all be in step to submit)
+  const gaps = g.submitted ? [] : ids.filter(ph => (g.skipped || []).indexOf(ph) < 0).map(ph => {
+    const holes = [];
+    for (let h = 1; h <= 18; h++) {
+      if (ids.some(pid => { const c = s.cards[pid], st = c.settled[h], cp = (c.copies[h] || {})[ph];
+        return !st && !cp; })) holes.push(h);
+    }
+    return [ph, holes];
+  }).filter(x => x[1].length);
+  const range = hs => hs.length > 3 && hs[hs.length - 1] - hs[0] === hs.length - 1 ? hs[0] + '–' + hs[hs.length - 1] : hs.join(', ');
+  const gapHtml = gaps.map(([ph, hs]) => ph === D.me
+    ? `<div class="note warn"><b>Your phone</b> hasn’t got every score yet (hole ${range(hs)}).</div>`
+    : `<div class="note info row" style="flex-wrap:wrap"><div class="grow"><b>Waiting for ${sn(ph)}’s phone</b><div class="small">hole ${range(hs)}</div></div>
+       <button class="chip" data-act="skip-ask" data-id="${esc(ph)}">Phone’s dead</button></div>`).join('');
+  const skippedHtml = (g.skipped || []).length && !g.submitted ? `<p class="small">Not waiting for: ${(g.skipped || []).map(id => sn(id) + '’s phone').join(', ')}.</p>` : '';
   const totals = ids.map(id => `<span><span class="muted">${sn(id)}</span> <b class="cond" style="font-size:22px">${pointsFor(s, id, 1, 18).pts}</b></span>`).join('');
-  return `${clashHtml ? `<div class="stack" style="margin-bottom:12px">${clashHtml}</div>` : ''}
+  return `${clashHtml || gapHtml ? `<div class="stack" style="margin-bottom:12px">${clashHtml}${gapHtml}</div>` : ''}${skippedHtml}
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${half(1, 'Out')}${half(10, 'In')}</div>
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin:12px 2px">${totals}</div>
     ${g.submitted ? `<div class="note ok">Submitted by ${nm(g.submittedBy)}. ${isAdmin() ? '<button class="btn ghost" data-act="unsubmit">Reopen</button>' : ''}</div>`
-      : `<p class="small" style="text-align:center">${clashes.length ? 'Sort out the difference above to submit.' : missing.length ? esc(missing.map(m => m.replace(/^([^:]+):/, (_, id) => P(id).name + ':')).join(' · ')) : 'All 18 holes in and every phone agrees.'}</p>
+      : `<p class="small" style="text-align:center">${clashes.length ? 'Sort out the difference above to submit.' : missing.length ? esc(missing.map(m => m.replace(/^([^:]+):/, (_, id) => P(id).name + ':')).join(' · ')) : gaps.length ? 'Every phone in the group needs the whole card before you can submit. Get them to open the app with signal.' : 'All 18 holes in and every phone agrees.'}</p>
       <button class="btn big primary" data-act="submit-ask" ${problems.length ? 'disabled' : ''}>Submit the group’s cards</button>`}`;
 }
 
@@ -492,6 +507,9 @@ const sheets = {
       <div class="stack">${free.map(p => `<button class="btn" style="text-align:left" data-act="add" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('') || '<p>Everyone entered is already in a group.</p>'}
       <button class="btn ghost" data-act="close">Cancel</button></div>`);
   },
+  skip: s => sheet(`<h2>Carry on without ${esc(P(ui.skipId).name.split(' ')[0])}’s phone?</h2>
+      <p class="muted">Only if it’s dead or not being used. Your group’s cards will be checked against the other phones only.</p>
+      <div class="stack"><button class="btn big primary" data-act="skip">Yes, carry on without it</button><button class="btn big ghost" data-act="close">Wait for it</button></div>`),
   submit: s => sheet(`<h2>Submit the cards?</h2><p class="muted">Once submitted, the scores are locked for your group.</p>
       <div class="stack"><button class="btn big primary" data-act="submit">Submit</button><button class="btn big ghost" data-act="close">Not yet</button></div>`),
   send: s => sheet(`<h2>Send to everyone?</h2><p class="muted">The results email goes to the whole league and the spreadsheet is updated.</p>
@@ -542,6 +560,8 @@ document.addEventListener('click', ev => {
       break; }
     case 'settle': add('settle', { player: el.dataset.id, hole: Number(el.dataset.h), strokes: Number(el.dataset.v) }); break;
     case 'submit-ask': openSheet('submit'); break;
+    case 'skip-ask': ui.skipId = el.dataset.id; openSheet('skip'); break;
+    case 'skip': ui.sheet = null; add('skip', { group: myGroup(s).key, player: ui.skipId }); break;
     case 'submit': ui.sheet = null; add('submit', { group: myGroup(s).key }); toast('Cards submitted'); break;
     case 'unsubmit': add('unsubmit', { group: myGroup(s).key }); break;
     case 'btab': ui.boardTab = el.dataset.t; render(); break;
