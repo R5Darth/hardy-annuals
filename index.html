@@ -47,6 +47,8 @@ nav a:hover{background:rgba(255,255,255,.1)}
 @media(min-width:900px){nav{position:sticky;top:0}}
 
 /* hero + board */
+.brandrow{display:flex;align-items:center;gap:16px}.crest{height:96px;width:auto;flex-shrink:0}
+@media(max-width:600px){.crest{height:72px}}
 .hero-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px 32px;margin-bottom:24px}
 .club{font-weight:600;color:var(--gorse);margin-bottom:8px;font-size:17px}
 .facts{display:flex;gap:28px;flex-wrap:wrap}
@@ -255,9 +257,12 @@ footer{color:var(--onpine2);font-size:14px}
 <header class="band pine">
   <div class="wrap">
     <div class="hero-top">
-      <div>
+      <div class="brandrow">
+        <img class="crest" src="score/logo.png" width="73" height="96" alt="Hardy Annuals, Gourock Golf Club">
+        <div>
         <div class="club">Gourock Golf Club winter Order of Merit</div>
         <h1>Hardy Annuals 2026/27</h1>
+        </div>
       </div>
       <div class="facts" id="facts"></div>
     </div>
