@@ -42,6 +42,9 @@ var HA = (function () {
   function derive(round, events) {
     var players = {};
     (round.players || []).forEach(function (p) { players[p.id] = p; });
+    // League players not entered in the competition yet: they can go in the BBM, nothing else.
+    var league = {};
+    (round.league || []).forEach(function (p) { league[p.id] = p; });
 
     // Groups start from the club draw.
     var groups = {}, order = [];
@@ -89,7 +92,7 @@ var HA = (function () {
           return;
 
         case 'bbm':
-          if (!players[e.player]) { ignored.push([e.id, 'unknown player']); return; }
+          if (!players[e.player] && !league[e.player]) { ignored.push([e.id, 'unknown player']); return; }
           g = groupOf(e.player);
           // Entries close for a player once their group is confirmed on the tee (for everyone,
           // admins included; a late change is made on the PC with `bbm late`).
