@@ -38,6 +38,12 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px s
 nav.tabs button{flex:1;min-height:56px;border:0;background:none;font-size:14px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav.tabs button[aria-current=page]{color:var(--pine);box-shadow:inset 0 3px 0 var(--pine)}
 nav.tabs svg{width:22px;height:22px}
+nav.tabs a.tablink{flex:1;min-height:56px;font-size:14px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-decoration:none}
+.hero{background:var(--pine);color:var(--onpine);border-radius:16px;padding:14px 16px}
+.bbmcard{background:var(--gorsebg);border:1px solid #e9cf6a;border-radius:16px;padding:14px 16px;margin-bottom:6px}
+.wb{min-height:44px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:12px;background:#fff;border:1px solid var(--rule);font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden}
+.wb.mine{background:var(--gorsebg);border-color:#e9cf6a}
+.wn{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .card{background:#fff;border:1px solid var(--rule);border-radius:14px;padding:12px 14px}
 .stack{display:flex;flex-direction:column;gap:8px}
 .row{display:flex;align-items:center;gap:10px}
@@ -156,7 +162,12 @@ function state() {
   if (k !== STATE_KEY) { STATE = HA.derive(D.round, D.events.concat(D.pending)); STATE_KEY = k; }
   return STATE;
 }
-const P = id => (D.round.players || []).find(p => p.id === id) || { id, name: id };
+const P = id => (D.round.players || []).find(p => p.id === id) || (D.round.league || []).find(p => p.id === id) || { id, name: id };
+const entered = id => (D.round.players || []).some(p => p.id === id);
+const known = id => entered(id) || (D.round.league || []).some(p => p.id === id);
+const today = () => new Date().toLocaleDateString('en-CA');            // YYYY-MM-DD, phone's own time zone
+const roundDay = () => D.round && today() >= D.round.date;
+const STATS_URL = 'https://r5darth.github.io/hardy-annuals/';
 const isAdmin = () => D.me && (D.round.admins || []).indexOf(D.me) >= 0;
 function myGroup(s) { s = s || state(); return s.groups.find(g => g.players.indexOf(D.me) >= 0) || null; }
 function teeOf(pid) { const p = P(pid); return D.round.tees[p.tee || D.round.tee]; }
@@ -247,12 +258,20 @@ function render() {
   renderHeader(s);
   const app = $('#app'), tabs = $('#tabs');
   if (!D.round) { tabs.hidden = true; app.innerHTML = noRound(); return; }
-  if (!D.me || !D.round.players.some(p => p.id === D.me)) { D.me = null; tabs.hidden = true; app.innerHTML = whoView(s); return; }
+  if (D.me && !known(D.me)) D.me = null;
+  if (!D.me && !D.look) { tabs.hidden = true; app.innerHTML = whoView(s); return; }
   let v = D.view;
-  if (!v) { const g = myGroup(s); v = g && g.confirmed ? 'hole' : 'tee'; }
-  if (v === 'admin' && !isAdmin()) v = 'tee';
+  if (!v) { const g = myGroup(s); v = g && g.confirmed ? 'hole' : 'home'; }
+  { // When someone in the group confirms on the tee, every phone in the group goes to hole 1 (once).
+    const g = D.me ? myGroup(s) : null;
+    if (g && g.confirmed && D.seenConfirm !== D.roundId + ':' + g.key) {
+      D.seenConfirm = D.roundId + ':' + g.key; if (v === 'tee' || v === 'home') { v = 'hole'; D.view = 'hole'; } save();
+    }
+  }
+  if (!D.me || !entered(D.me) || !roundDay()) { if (v !== 'home' && v !== 'board') v = 'home'; }
+  if (v === 'admin' && !(isAdmin() && D.round.appResults !== false)) v = 'home';
   tabs.hidden = false; tabs.innerHTML = navHtml(v, s);
-  app.innerHTML = ({ tee: teeView, hole: holeView, card: cardView, board: boardView, admin: adminView })[v](s);
+  app.innerHTML = ({ home: homeView, tee: teeView, hole: holeView, card: cardView, board: boardView, admin: adminView })[v](s);
   if (ui.sheet) $('#layer').innerHTML = ui.sheet(s); else $('#layer').innerHTML = '';
 }
 
@@ -271,6 +290,8 @@ function renderHeader(s) {
     ${headSub(s)}`;
 }
 function headSub(s) {
+  if (D.round && !D.me && D.look) return `<div class="row" style="margin-top:8px;justify-content:space-between"><span class="sub">Just looking</span>
+    <button class="btn ghost" style="min-height:36px;color:var(--gorse);padding:0" data-act="switch">Pick your name</button></div>`;
   if (!D.round || !D.me) return '';
   const v = D.view || '';
   if (v === 'hole' || (!v && myGroup(s) && myGroup(s).confirmed)) {
@@ -287,9 +308,14 @@ function navHtml(v, s) {
     card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
     board: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
     admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg>' };
-  const scoreView = (myGroup(s) && myGroup(s).confirmed) ? 'hole' : 'tee';
-  const b = (id, view, label) => `<button data-act="go" data-view="${view}" ${v === view || (id === 'score' && (v === 'hole' || v === 'tee')) ? 'aria-current="page"' : ''}>${ic[id]}${label}</button>`;
-  return b('score', scoreView, 'Score') + b('card', 'card', 'Card') + b('board', 'board', 'Board') + (isAdmin() ? b('admin', 'admin', 'Results') : '');
+  ic.stats = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></svg>';
+  const scoreView = (myGroup(s) && myGroup(s).confirmed) ? 'hole' : 'home';
+  const b = (id, view, label) => `<button data-act="go" data-view="${view}" ${v === view || (id === 'score' && (v === 'hole' || v === 'tee' || v === 'home')) ? 'aria-current="page"' : ''}>${ic[id]}${label}</button>`;
+  const stats = `<a class="tablink" href="${STATS_URL}" target="_blank" rel="noopener">${ic.stats}Stats</a>`;
+  if (!D.me || !entered(D.me) || !roundDay())      // between rounds (or not playing): the landing page and the stats
+    return b('score', 'home', 'Round') + (roundDay() ? b('board', 'board', 'Board') : '') + stats;
+  return b('score', scoreView, 'Score') + b('card', 'card', 'Card') + b('board', 'board', 'Board')
+    + (isAdmin() && D.round.appResults !== false ? b('admin', 'admin', 'Results') : stats);
 }
 
 function noRound() {
@@ -300,16 +326,75 @@ function noRound() {
 
 /* ---------------------------------------------------------------- who are you */
 function whoView(s) {
-  const inGroups = new Set(s.playing);
-  const groups = s.groups.filter(g => g.players.length).map(g => `<div class="stack" style="gap:6px;margin-bottom:14px">
-      <div class="sect" style="margin:0">${esc(g.time)}</div>
-      <div class="whogrid">${g.players.map(id => `<button data-act="me" data-id="${esc(id)}">${nm(id)}</button>`).join('')}</div></div>`).join('');
-  const rest = D.round.players.filter(p => !inGroups.has(p.id));
-  return `<img src="logo.png" alt="Hardy Annuals, Gourock Golf Club" style="display:block;height:140px;width:auto;margin:4px auto 14px">
+  const btn = p => `<button data-act="me" data-id="${esc(p.id)}">${esc(p.name)}</button>`;
+  const ent = (D.round.players || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const rest = (D.round.league || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  return `<img src="logo.png" alt="Hardy Annuals, Gourock Golf Club" style="display:block;height:120px;width:auto;margin:4px auto 12px">
     <h1 class="cond" style="color:var(--ink);margin:0 0 4px">Who are you?</h1>
-    <p class="muted" style="margin:0 0 14px">Tap your name. This phone remembers you.</p>${groups}
-    ${rest.length ? `<div class="sect">Entered, no tee time yet</div><div class="whogrid">${rest.map(p => `<button data-act="me" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>` : ''}
-    <p class="small" style="margin-top:18px">Not on the list? Enter the competition in the Scottish Golf app first, then come back.</p>`;
+    <p class="muted" style="margin:0 0 10px">Tap your name. This phone remembers you.</p>
+    ${ent.length ? `<div class="sect">Entered for ${esc(dayName(D.round.date))}</div><div class="whogrid">${ent.map(btn).join('')}</div>` : ''}
+    ${rest.length ? `<div class="sect">Not entered yet</div><div class="whogrid">${rest.map(btn).join('')}</div>` : ''}
+    <p style="text-align:center;margin:18px 0 4px"><button class="chip" data-act="look">Just looking</button></p>
+    <p class="small" style="text-align:center;margin:0">See who’s in without picking a name.</p>`;
+}
+const dayName = iso => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' });
+const longDate = iso => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const firstNames = ids => { const f = ids.map(id => esc(P(id).name.split(' ')[0])); return f.length > 1 ? f.slice(0, -1).join(', ') + ' and ' + f[f.length - 1] : f.join(''); };
+const money = v => '£' + (v % 1 ? v.toFixed(2) : v);
+
+/* ---------------------------------------------------------------- home: between rounds and before teeing off */
+function homeView(s) {
+  const r = D.round, stake = r.bbmStake || 5, me = D.me;
+  const g = me ? myGroup(s) : null;
+  const drawOut = s.groups.some(x => x.players.length);
+  const onTheDay = roundDay();
+  // You
+  let you = '';
+  if (me && entered(me)) {
+    you = g ? `<div class="note ok" style="margin:12px 0"><b>You’re off at ${esc(g.time)}</b>${g.players.length > 1 ? ` <span class="small">with ${firstNames(g.players.filter(id => id !== me))}.</span>` : ''}</div>`
+            : `<div class="note ok" style="margin:12px 0"><b>You’re entered.</b> <span class="small">${drawOut ? 'No tee time for you yet.' : 'Tee time once the draw’s out.'}</span></div>`;
+    if (onTheDay) you += g
+      ? `<button class="btn big primary" style="margin:0 0 12px" data-act="go" data-view="tee">${g.confirmed ? 'Back to scoring ›' : 'Go to the tee ›'}</button>`
+      : `<button class="btn big primary" style="margin:0 0 12px" data-act="go" data-view="tee">Pick your group ›</button>`;
+  } else if (me) {
+    you = `<div class="note warn" style="margin:12px 0"><b>You’re not entered yet.</b><div class="small" style="color:var(--ink)">Enter in the Scottish Golf app. You’ll show up here within a couple of hours.</div></div>`;
+  }
+  // Big Boy Money
+  const n = s.bbm.length, pot = n * stake, mineIn = me && s.bbm.indexOf(me) >= 0, closed = g && g.confirmed;
+  let action;
+  if (!me) action = `<button class="btn" style="width:100%" data-act="switch">Pick your name to enter</button>`;
+  else if (closed) action = `<p class="small" style="margin:0">Closed for your group: you’re on the tee.</p>`;
+  else action = `<button class="btn ${mineIn ? '' : 'gold'}" style="width:100%" data-act="bbm-ask">${mineIn ? 'Withdraw' : 'Enter the BBM · ' + money(stake)}</button>`;
+  const bbm = `<div class="bbmcard"><div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div class="cond" style="font-size:24px;font-weight:800;white-space:nowrap">Big Boy Money</div>
+      <div style="text-align:right;white-space:nowrap"><div class="cond" style="font-size:26px;font-weight:800;color:#8a6400;line-height:1">${money(pot)}</div>
+      <div class="small">${n} in${n ? ' · ' + money(pot / 2) + ' a nine' : ''}</div></div></div>
+    ${mineIn ? `<div class="note ok" style="margin:8px 0"><b>You’re in.</b> Bring ${money(stake)} cash on ${esc(dayName(r.date))}.</div>` : '<div style="height:8px"></div>'}
+    ${mineIn && !entered(me) ? '<p class="small" style="margin:0 0 8px">You’re only in the pot if you play, so enter the comp too.</p>' : ''}
+    ${action}
+    <p class="small" style="margin:8px 0 0">Best front 9 and back 9 on adjusted points. Ties split. Open until your group confirms on the tee.</p></div>`;
+  // Who's in
+  const tile = id => `<div class="wb ${id === me ? 'mine' : ''}"><span class="wn">${nm(id)}</span>${badge(s, id)}</div>`;
+  const placed = new Set(s.playing);
+  const loose = (r.players || []).filter(p => !placed.has(p.id) && s.noShows.indexOf(p.id) < 0).map(p => p.id);
+  let list;
+  if (drawOut) {
+    list = `<div class="sect">Tee times <span class="small" style="font-weight:500">· ${(r.players || []).length} entered</span></div>`
+      + s.groups.filter(x => x.players.length).map(x => `<div class="sect" style="font-size:17px;margin:10px 0 4px">${esc(x.time)}${x.players.indexOf(me) >= 0 ? ' · your group' : ''}</div><div class="whogrid">${x.players.map(tile).join('')}</div>`).join('')
+      + (loose.length ? `<div class="sect" style="font-size:17px;margin:10px 0 4px">No tee time yet</div><div class="whogrid">${loose.map(tile).join('')}</div>` : '');
+  } else {
+    const ids = (r.players || []).map(p => p.id).sort((a, b) => P(a).name.localeCompare(P(b).name));
+    list = `<div class="sect">Entered so far <span class="small" style="font-weight:500">· ${ids.length} player${ids.length === 1 ? '' : 's'}</span></div>`
+      + (ids.length ? `<div class="whogrid">${ids.map(tile).join('')}</div>` : '<p class="muted">Nobody yet.</p>');
+  }
+  const bbmOnly = s.bbm.filter(id => !entered(id));
+  if (bbmOnly.length) list += `<div class="sect" style="font-size:17px;margin:12px 0 4px">In the BBM, not entered yet</div><div class="whogrid">${bbmOnly.map(tile).join('')}</div>`;
+  return `<div class="hero"><div class="small" style="color:var(--onpine2)">${onTheDay ? 'Today' : 'Next round'}</div>
+      <div class="cond" style="font-size:34px;font-weight:800;line-height:1">${esc(longDate(r.date))}</div>
+      <div style="margin-top:4px">${esc(r.tee || '')}${r.tee ? ' · ' : ''}${drawOut ? 'Draw is out' : 'Draw not out yet'}</div></div>
+    ${you}${bbm}${list}
+    <p class="small">From the club system, updated every couple of hours.</p>
+    <p style="margin-top:14px"><a class="chip" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${STATS_URL}" target="_blank" rel="noopener">Last results and season stats ›</a></p>`;
 }
 
 /* ---------------------------------------------------------------- tee: confirm group + BBM */
@@ -562,8 +647,9 @@ document.addEventListener('click', ev => {
   const go = v => { D.view = v; save(); render(); scrollTo(0, 0); };
   switch (a) {
     case 'sync': sync(); toast('Checking…'); break;
-    case 'switch': D.me = null; D.view = null; save(); render(); break;
-    case 'me': D.me = el.dataset.id; D.view = null; save(); render();
+    case 'switch': D.me = null; D.look = false; D.view = null; save(); render(); break;
+    case 'look': D.look = true; D.view = 'home'; save(); render(); break;
+    case 'me': D.me = el.dataset.id; D.look = false; D.view = null; save(); render();
       if (!D.homeHint && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone) { D.homeHint = true; save(); openSheet('home'); }
       break;
     case 'go': ui.sheet = null; go(el.dataset.view); break;
