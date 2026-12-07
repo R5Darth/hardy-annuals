@@ -1,9 +1,9 @@
 // Keeps the app itself on the phone so it opens with no signal. Scores are not cached here:
 // the app keeps them in the phone's storage and sends them when it can.
-const CACHE = 'ha-app-v9';
+const CACHE = 'ha-app-v10';
 const SHELL = ['./', 'index.html', 'core.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'logo.png', 'logo-sm.png'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
     // App files: answer from the phone at once, refresh in the background.
     e.respondWith(caches.open(CACHE).then(async c => {
       const hit = await c.match(e.request, { ignoreSearch: true });
-      const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
+      const net = fetch(e.request.url, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
       return hit || net;
     }));
   } else if (/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) {
