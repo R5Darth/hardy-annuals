@@ -1,6 +1,6 @@
 // Keeps the app itself on the phone so it opens with no signal. Scores are not cached here:
 // the app keeps them in the phone's storage and sends them when it can.
-const CACHE = 'ha-app-v8';
+const CACHE = 'ha-app-v9';
 const SHELL = ['./', 'index.html', 'core.js', 'config.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'logo.png', 'logo-sm.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
