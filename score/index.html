@@ -75,7 +75,7 @@ nav.tabs svg{width:22px;height:22px}
 .dots button{height:34px;border-radius:8px;border:1px solid var(--rule);background:#fff;color:var(--muted);font-size:14px;font-weight:600;padding:0;position:relative}
 .dots button.done{background:var(--pine);border-color:var(--pine);color:#fff}
 .dots button.here{background:var(--gorse);border-color:var(--gorse);color:var(--ink)}
-.dots button.clash::after,.dots button.wait::after,.dots button.ok::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 1.5px #fff}
+.dots button.clash::after,.dots button.wait::after,.dots button.ok::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%}
 .dots button.clash::after{background:var(--red)}
 .dots button.wait::after{background:#f0a500}
 .dots button.ok::after{background:#7fd18b}
@@ -411,12 +411,15 @@ function cardView(s) {
   };
   const clashes = [];
   ids.forEach(id => Object.keys(s.cards[id].conflicts).forEach(h => clashes.push([id, Number(h), s.cards[id].conflicts[h]])));
-  const clashHtml = clashes.map(([id, h, c]) => {
+  clashes.sort((a, b) => a[1] - b[1] || ids.indexOf(a[0]) - ids.indexOf(b[0]));
+  const byHole = [];
+  clashes.forEach(x => { const last = byHole[byHole.length - 1]; if (last && last.h === x[1]) last.rows.push(x); else byHole.push({ h: x[1], rows: [x] }); });
+  const clashHtml = byHole.map(({ h, rows }) => `<div class="note warn stack"><div><b>Hole ${h}</b></div>${rows.map(([id, , c]) => {
     const vals = [...new Set(Object.values(c))].sort((a, b) => a - b);
     const who = Object.keys(c).map(by => `${by === D.me ? 'your phone' : sn(by) + '’s phone'} says ${c[by] === 0 ? 'P/U' : c[by]}`).join(', ');
-    return `<div class="note warn stack"><div><b>Hole ${h}, ${nm(id)}:</b> ${who}.</div>
-      <div class="row">${vals.map(v => `<button class="btn" style="flex:1" data-act="settle" data-id="${esc(id)}" data-h="${h}" data-v="${v}">It was ${v === 0 ? 'a pick-up' : v}</button>`).join('')}</div></div>`;
-  }).join('');
+    return `<div><b>${nm(id)}:</b> ${who}.</div>
+      <div class="row">${vals.map(v => `<button class="btn" style="flex:1" data-act="settle" data-id="${esc(id)}" data-h="${h}" data-v="${v}">It was ${v === 0 ? 'a pick-up' : v}</button>`).join('')}</div>`;
+  }).join('')}</div>`).join('');
   const problems = g.problems || [];
   const missing = problems.filter(p => /no score/.test(p));
   // Phones in the group that haven't got the whole card yet (they must all be in step to submit)
