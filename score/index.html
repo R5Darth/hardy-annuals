@@ -219,6 +219,28 @@ const stars = holes => holes.length ? `<span class="stars" role="img" aria-label
 const bolts = n => n > 0 ? `<span class="bolts" role="img" aria-label="gets ${n} shot${n > 1 ? 's' : ''}">${BOLT.repeat(n)}</span>` : '';
 const badge = (s, id) => s.bbm.indexOf(id) >= 0 ? '<span class="bbm" title="In the Big Boy Money">BBM</span>' : '';
 
+/* ============================================================ add to home screen (8 Dec) */
+let installPrompt = null;                  // Android/Chrome: the phone's own install box, offered by the browser
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; render(); });
+addEventListener('appinstalled', () => { installPrompt = null; D.installed = true; save(); render(); toast('On your home screen. Open it from there from now on.'); });
+function installCard() {
+  if (installed() || D.installed) return '';
+  return `<div class="card row" style="margin:12px 0;border-color:var(--pine)">
+    <img src="logo-sm.png" alt="" style="height:44px;width:auto;flex:none">
+    <div class="grow"><b>Put the app on your home screen</b><div class="small">Opens like an app, works with no signal, remembers you.</div></div>
+    <button class="btn primary" style="flex:none" data-act="install">${installPrompt ? 'Install' : 'How?'}</button></div>`;
+}
+async function install() {
+  if (installPrompt) {
+    const p = installPrompt; installPrompt = null;
+    try { await p.prompt(); const c = await p.userChoice; if (c && c.outcome === 'accepted') { D.installed = true; save(); } } catch (e) {}
+    render(); return;
+  }
+  openSheet('home');
+}
+
 /* ============================================================ events + sync */
 function add(type, fields) {
   const ev = Object.assign({ id: uid(), round: D.roundId, by: D.me, type, ts: Date.now() }, fields);
@@ -421,7 +443,7 @@ function homeView(s) {
   return `<div class="hero"><div class="small" style="color:var(--onpine2)">${onTheDay ? 'Today' : 'Next round'}</div>
       <div class="cond" style="font-size:34px;font-weight:800;line-height:1">${esc(longDate(r.date))}</div>
       <div style="margin-top:4px">${esc(r.tee || '')}${r.tee ? ' · ' : ''}${drawOut ? 'Draw is out' : 'Draw not out yet'}</div></div>
-    ${you}${bbm}${list}
+    ${installCard()}${you}${bbm}${list}
     <p class="small">From the club system, updated every couple of hours.</p>
     <p style="margin-top:14px"><a class="chip" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${STATS_URL}" target="_blank" rel="noopener">Last results and season stats ›</a></p>`;
 }
@@ -715,10 +737,15 @@ const sheets = {
       <div class="stack"><button class="btn big red" data-act="results" data-mode="send" data-target="${esc(ui.sendTarget || '')}">Yes, send</button><button class="btn big ghost" data-act="close">Cancel</button></div>`),
   draw: s => sheet(`<h2>Publish the draw?</h2><p class="muted">Everyone’s tee times go live on their phones. Only once the real draw’s done in the club system.</p>
       <div class="stack"><button class="btn big primary" data-act="draw">Yes, publish</button><button class="btn big ghost" data-act="close">Not yet</button></div>`),
-  home: s => sheet(`<h2>Keep it on your home screen</h2>
-      <p>It then opens like an app and remembers you.</p>
-      <p><b>iPhone:</b> tap the Share button, then <b>Add to Home Screen</b>.<br><b>Android:</b> tap the ⋮ menu, then <b>Add to Home screen</b> or <b>Install app</b>.</p>
-      <button class="btn big primary" data-act="close">Got it</button>`)
+  home: s => {
+    const share = '<svg viewBox="0 0 24 24" width="22" height="22" style="vertical-align:-5px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Share"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+    const ios = `<ol style="padding-left:20px;line-height:1.7;margin:8px 0 14px"><li>Tap the Share button ${share} (bottom of the screen in Safari).</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>.</li></ol>`;
+    const android = `<ol style="padding-left:20px;line-height:1.7;margin:8px 0 14px"><li>Tap the <b>⋮</b> menu (top right in Chrome).</li><li>Tap <b>Add to Home screen</b> or <b>Install app</b>.</li><li>Tap <b>Install</b> / <b>Add</b>.</li></ol>`;
+    return sheet(`<h2>Keep it on your home screen</h2>
+      <p style="margin:0">It then opens like an app, works with no signal and remembers you.</p>
+      ${isIOS() ? ios : /android/i.test(navigator.userAgent) ? android : `<p><b>iPhone:</b></p>${ios}<p><b>Android:</b></p>${android}`}
+      <button class="btn big primary" data-act="close">Got it</button>`);
+  }
 };
 function openSheet(name) { ui.sheet = sheets[name]; render(); }
 function closeSheet() { ui.sheet = null; render(); }
@@ -826,6 +853,7 @@ document.addEventListener('click', ev => {
       const e = addAdmin('results', f); ui.waitingFor = e.id; D.view = 'admin'; render(); scrollTo(0, 0); break; }
     case 'send-ask': ui.sendTarget = el.dataset.target || ''; openSheet('send'); break;
     case 'draw-ask': openSheet('draw'); break;
+    case 'install': install(); break;
     case 'draw': ui.sheet = null; addAdmin('draw', {}); toast('Asked the PC to publish the draw'); break;
     case 'pin-check': pinCheck(); break;
     case 'pin-forget': D.adminOk = false; D.adminPin = null; save(); render(); break;
