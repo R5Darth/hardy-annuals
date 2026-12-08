@@ -28,7 +28,10 @@
  * has a score for every player on every hole, and they all agree (or the group has settled it).
  *   submit   {group}                         the group's cards are finished
  *   unsubmit {group}                         admin only – reopen a submitted group
- *   results  {mode: 'preview'|'send'|'trial'} admin only – ask the PC
+ *   results  {mode: 'preview'|'send'|'trial', target?} admin only – ask the PC (target = an earlier
+ *                                            round's id, to close a round that's still open)
+ *   draw     {}                              admin only – the real draw is out: the PC publishes the tee times
+ * Admin events carry the admin PIN; the store refuses them without it and never keeps the PIN.
  */
 
 var HA = (function () {
@@ -72,6 +75,7 @@ var HA = (function () {
     var noShows = {};
     var ignored = [];
     var requests = [];
+    var draws = [];
 
     events.slice().sort(byOrder).forEach(function (e) {
       var g;
@@ -175,7 +179,12 @@ var HA = (function () {
 
         case 'results':
           if (!isAdmin(round, e.by)) { ignored.push([e.id, 'admins only']); return; }
-          requests.push({ id: e.id, by: e.by, ts: e.ts, mode: e.mode });
+          requests.push({ id: e.id, by: e.by, ts: e.ts, mode: e.mode, target: e.target || null });
+          return;
+
+        case 'draw':
+          if (!isAdmin(round, e.by)) { ignored.push([e.id, 'admins only']); return; }
+          draws.push({ id: e.id, by: e.by, ts: e.ts });
           return;
 
         default:
@@ -218,6 +227,7 @@ var HA = (function () {
       allIn: playing.length > 0 && outstanding.length === 0,
       outstanding: outstanding,
       requests: requests,
+      draws: draws,
       ignored: ignored
     };
   }
