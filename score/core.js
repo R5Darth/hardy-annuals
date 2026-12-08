@@ -8,7 +8,8 @@
  *   id    unique per event (the phone makes it) – sending the same event twice is harmless
  *   ts    phone clock, ms – orders a player's own changes
  *   by    player id of the phone's owner
- *   type  score | settle | pickup | move | confirm | bbm | skip | submit | unsubmit | results
+ *   type  score | settle | pickup | move | confirm | bbm | skip | submit | unsubmit | results | draw |
+ *         search | searchend
  *
  *   score    {player, hole (1-18), strokes}  strokes: whole number, 0 = picked up, null = clear
  *   settle   {player, hole, strokes}         phones disagreed; the group agrees this score.
@@ -31,11 +32,18 @@
  *   results  {mode: 'preview'|'send'|'trial', target?} admin only – ask the PC (target = an earlier
  *                                            round's id, to close a round that's still open)
  *   draw     {}                              admin only – the real draw is out: the PC publishes the tee times
+ *   search    {sid, player, hole}            ball search started (3-minute timer) for that player's ball
+ *   searchend {sid, secs}                    the search stopped after secs (180 = time ran out)
+ *            One lost ball = one search: a start for the same player while that search is
+ *            still running (two phones, no signal, any hole) counts once. Every other
+ *            press counts, however quickly it was stopped (Craig, 8 Dec).
  * Admin events carry the admin PIN; the store refuses them without it and never keeps the PIN.
  */
 
 var HA = (function () {
   'use strict';
+
+  var SEARCH_SECS = 180;
 
   function byOrder(a, b) {
     // Phone clock first, then the order the store received them.
@@ -76,6 +84,7 @@ var HA = (function () {
     var ignored = [];
     var requests = [];
     var draws = [];
+    var searchStarts = [], searchEnds = {};
 
     events.slice().sort(byOrder).forEach(function (e) {
       var g;
@@ -187,6 +196,16 @@ var HA = (function () {
           draws.push({ id: e.id, by: e.by, ts: e.ts });
           return;
 
+        case 'search':
+          if (!players[e.player] || !players[e.by] || !(typeof e.hole === 'number' && e.hole >= 1 && e.hole <= 18) || !e.sid) { ignored.push([e.id, 'bad search']); return; }
+          searchStarts.push({ sid: e.sid, player: e.player, hole: e.hole, ts: e.ts, by: e.by });
+          return;
+
+        case 'searchend':
+          if (!e.sid || typeof e.secs !== 'number') { ignored.push([e.id, 'bad search end']); return; }
+          if (!(e.sid in searchEnds)) searchEnds[e.sid] = Math.max(0, Math.min(SEARCH_SECS, Math.round(e.secs)));
+          return;
+
         default:
           ignored.push([e.id, 'unknown type']);
       }
@@ -216,6 +235,28 @@ var HA = (function () {
     var outstanding = groupList.filter(function (g) { return g.players.length && !g.submitted; })
                                .map(function (g) { return g.key; });
 
+    var searches = [];
+    searchStarts.forEach(function (st) {           // already in time order
+      for (var i = 0; i < searches.length; i++) {
+        var x = searches[i];
+        // Same ball if it's the same player's and that search is still running (not yet stopped or
+        // run out) – whatever hole each phone was showing. The first phone's hole is kept.
+        var stopAt = SEARCH_SECS;
+        x.sids.forEach(function (sid) { if (sid in searchEnds) stopAt = Math.min(stopAt, searchEnds[sid]); });
+        if (x.player === st.player && st.ts - x.start <= stopAt * 1000) {
+          if (x.sids.indexOf(st.sid) < 0) x.sids.push(st.sid);
+          if (x.by.indexOf(st.by) < 0) x.by.push(st.by);
+          return;
+        }
+      }
+      searches.push({ id: st.sid, player: st.player, hole: st.hole, start: st.ts, by: [st.by], sids: [st.sid] });
+    });
+    searches.forEach(function (x) {
+      var ends = x.sids.filter(function (sid) { return sid in searchEnds; }).map(function (sid) { return searchEnds[sid]; });
+      x.ended = ends.length > 0;
+      x.secs = ends.length ? Math.max.apply(null, ends) : null;
+    });
+
     return {
       round: round.id,
       groups: groupList,
@@ -228,6 +269,7 @@ var HA = (function () {
       outstanding: outstanding,
       requests: requests,
       draws: draws,
+      searches: searches,
       ignored: ignored
     };
   }
