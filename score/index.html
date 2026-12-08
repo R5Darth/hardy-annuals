@@ -464,7 +464,7 @@ function teeView(s) {
   }
   const removed = s.noShows.filter(id => (D.round.groups.find(x => x.key === g.key) || { players: [] }).players.indexOf(id) >= 0);
   const rows = g.players.map(id => `<div class="prow ${id === D.me ? 'me' : ''}"><div class="grow"><div class="name">${nm(id)}${id === D.me ? ' (you)' : ''}${badge(s, id)}</div>
-      <div class="small">Playing off ${phOf(id)}</div></div>
+      <div class="small">PH ${phOf(id)}</div></div>
       ${g.submitted ? '' : `<button class="chip" data-act="remove" data-id="${esc(id)}">Remove</button>`}</div>`).join('');
   const gone = removed.map(id => `<div class="prow out" style="border-style:dashed"><div class="grow"><div class="name strike">${nm(id)}</div><div class="small">Not here</div></div>
       <button class="btn ghost" data-act="undo-remove" data-id="${esc(id)}">Undo</button></div>`).join('');
@@ -490,7 +490,7 @@ function holeView(s) {
     const pu = pickedUp(s, id, h), locked = g.submitted || (pu && id !== D.me);
     return `<div class="prow ${id === D.me ? 'me' : ''}">
       <div class="grow"><div class="name" style="display:flex;align-items:center"><span style="overflow:hidden;text-overflow:ellipsis">${sn(id)}</span>${bolts(sh)}${badge(s, id)}</div>
-      <div class="small">${pu ? `<span class="puflag" style="margin-left:0">Picked up</span> ${id === D.me ? '+ to change' : 'their call'}` : `off ${phOf(id)}${sh < 0 ? ' · gives a shot' : ''} · ${tot.pts} pts thru ${tot.thru}`}</div></div>
+      <div class="small">${pu ? `<span class="puflag" style="margin-left:0">Picked up</span> ${id === D.me ? '+ to change' : 'their call'}` : `PH ${phOf(id)}${sh < 0 ? ' · gives a shot' : ''} · ${tot.pts} pts thru ${tot.thru}`}</div></div>
       <button class="step minus" aria-label="One fewer for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="-1" ${locked || (pu && id === D.me) ? 'disabled' : ''}>−</button>
       <div class="${numCls}" aria-label="${mine == null ? 'not entered' : mine === 0 ? 'picked up' : mine + ' strokes'}">${mine === 0 ? 'P/U' : shown}</div>
       <button class="step plus" aria-label="One more for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="1" ${locked ? 'disabled' : ''}>+</button>
