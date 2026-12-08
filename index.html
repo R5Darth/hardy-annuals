@@ -170,7 +170,6 @@ table{border-collapse:separate;border-spacing:3px;font-variant-numeric:tabular-n
 .srlog li{display:flex;gap:12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--rule)}
 .srlog .h{font:700 15px Barlow,sans-serif;color:var(--muted);width:62px;flex:none}
 .srlog .t{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700}
-.srlog .lost{color:var(--red)}
 #srch .none{color:var(--muted)}
 .srlog button,#srch .pv button{all:unset;cursor:pointer;font-weight:600;text-decoration:underline;text-decoration-color:var(--gorse);text-underline-offset:3px}
 .srlog button:focus-visible,#srch .pv button:focus-visible{outline:3px solid var(--gorse)}
@@ -815,7 +814,7 @@ function drawBoards(){
   const el=$('srch');
   if(!SR.length){el.innerHTML=`<p class="none">The log starts with round 6 on Saturday 12 December, the first round scored in the app. Press ⏱ when you're looking for a ball and you'll end up here.</p>`;}
   else{
-    const by={};S.forEach(x=>{const b=by[x.p]=by[x.p]||{p:x.p,n:0,lost:0,secs:0};b.n++;b.secs+=x.secs;if(x.secs>=180)b.lost++});
+    const by={};S.forEach(x=>{const b=by[x.p]=by[x.p]||{p:x.p,n:0,secs:0};b.n++;b.secs+=x.secs});
     const tab=Object.values(by).sort((a,b)=>b.n-a.n||b.secs-a.secs||a.p.localeCompare(b.p));
     const hc={};S.forEach(x=>hc[x.hole]=(hc[x.hole]||0)+1);
     const hh=Object.entries(hc).sort((a,b)=>b[1]-a[1]||a[0]-b[0]);
@@ -824,17 +823,17 @@ function drawBoards(){
     const tiles=S.length?`<div class="pvgrid">
       <div class="pv hot"><h3>Most wanted</h3><div class="v">${top.length==1?esc(top[0].p.split(' ').slice(-1)[0]):top.length+' tied'}<small>${top[0].n} search${top[0].n>1?'es':''}</small></div><p>${top.map(t=>pbtn(t.p)).join(', ')}${top.length==1?' leads the hunt.':' share the lead.'}</p></div>
       <div class="pv"><h3>The Bermuda Triangle</h3><div class="v">Hole ${hh[0][0]}<small>${hh[0][1]} search${hh[0][1]>1?'es':''}</small></div><p>${hh.length>1?`Then ${hh.slice(1,3).map(([h,n])=>`the ${ord(+h)} (${n})`).join(', ')}.`:'The only hole anyone has gone looking on.'}</p></div>
-      <div class="pv"><h3>Time in the rough</h3><div class="v">${mmss(tot)}<small>all season</small></div><p>Longest: ${pbtn(longest.p)}, ${mmss(longest.secs)} on the ${ord(longest.hole)}${longest.secs>=180?' (never found)':''}.</p></div></div>`
+      <div class="pv"><h3>Time in the rough</h3><div class="v">${mmss(tot)}<small>all season</small></div><p>Longest: ${pbtn(longest.p)}, ${mmss(longest.secs)} on the ${ord(longest.hole)}.</p></div></div>`
       :`<p class="none">Not a single search yet. Everyone's found their ball.</p>`;
     let sr=SR[SR.length-1];
-    const table=tab.length?`<h3 style="font-size:28px;margin:30px 0 4px">Season so far</h3><div class="scroll"><table class="lb"><tr><th class="n">Player</th><th>Searches</th><th>Lost (3:00)</th><th>Time</th></tr>${
-      tab.map(t=>`<tr class="${t.p==sel?'me':''}"><td class="n">${pbtn(t.p)}</td><td class="v">${t.n}</td><td class="v">${t.lost}</td><td class="v">${mmss(t.secs)}</td></tr>`).join('')}</table></div>`:'';
+    const table=tab.length?`<h3 style="font-size:28px;margin:30px 0 4px">Season so far</h3><div class="scroll"><table class="lb"><tr><th class="n">Player</th><th>Searches</th><th>Time</th></tr>${
+      tab.map(t=>`<tr class="${t.p==sel?'me':''}"><td class="n">${pbtn(t.p)}</td><td class="v">${t.n}</td><td class="v">${mmss(t.secs)}</td></tr>`).join('')}</table></div>`:'';
     el.innerHTML=tiles+`<div class="wk" style="margin-top:28px"><h3>Round by round</h3><div class="tabs lbtabs" role="tablist" id="srtabs" aria-label="Pick a round">${
       SR.map(r=>`<button class="tab" role="tab" data-r="${r}">R${r}, ${dateS(R.find(x=>x.r==r).date)}</button>`).join('')}</div><ul class="srlog" id="srlog"></ul></div>`+table;
     const drawSr=()=>{
       document.querySelectorAll('#srtabs .tab').forEach(b=>b.setAttribute('aria-selected',+b.dataset.r==sr));
       const xs=S.filter(x=>x.r==sr).sort((a,b)=>a.hole-b.hole);
-      $('srlog').innerHTML=xs.length?xs.map(x=>`<li><span class="h">Hole ${x.hole}</span><span>${pbtn(x.p)}</span><span class="t ${x.secs>=180?'lost':''}">${x.secs>=180?'3:00 · lost':mmss(x.secs)}</span></li>`).join('')
+      $('srlog').innerHTML=xs.length?xs.map(x=>`<li><span class="h">Hole ${x.hole}</span><span>${pbtn(x.p)}</span><span class="t">${mmss(x.secs)}</span></li>`).join('')
         :`<li><span class="none">No searches in round ${sr}. Fairways and greens all round.</span></li>`;
     };
     $('srtabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b){sr=+b.dataset.r;drawSr()}});
@@ -925,10 +924,10 @@ $('foot').innerHTML=`<p>Scores from the club system (competition 81714); points,
   // search party (scoring app, from round 6)
   if((D.searchRounds||[]).includes(L.r)){
     const xs=(D.searches||[]).filter(x=>x.r==L.r),c={};xs.forEach(x=>c[x.p]=(c[x.p]||0)+1);
-    const mx=Math.max(0,...Object.values(c)),wh=Object.keys(c).filter(p=>c[p]==mx),lost=xs.filter(x=>x.secs>=180).length;
+    const mx=Math.max(0,...Object.values(c)),wh=Object.keys(c).filter(p=>c[p]==mx);
     if(!xs.length)st.push(['No search parties needed','Not one press of the ball-search timer all round.']);
-    else if(mx>=2)st.push([`Search party called out ${mx==2?"twice":mx+" times"} for ${sns(wh)}`,`${xs.length} ball search${xs.length>1?'es':''} in all${lost?`, ${lost} of them never found`:''}. ${nm(wh)} kept the timer busiest.`]);
-    else st.push([`${xs.length} ball search${xs.length>1?'es':''}`,`${xs.map(x=>`${pbtn(x.p)} on the ${ord(x.hole)}`).join(', ')}${lost?`. ${lost} never found.`:'.'}`]);
+    else if(mx>=2)st.push([`Search party called out ${mx==2?"twice":mx+" times"} for ${sns(wh)}`,`${xs.length} ball search${xs.length>1?'es':''} in all. ${nm(wh)} kept the timer busiest.`]);
+    else st.push([`${xs.length} ball search${xs.length>1?'es':''}`,`${xs.map(x=>`${pbtn(x.p)} on the ${ord(x.hole)}`).join(', ')}.`]);
   }
   // climber (played this round)
   const played=new Set(L.field.map(f=>f.p));
