@@ -8,11 +8,16 @@
  *   id    unique per event (the phone makes it) – sending the same event twice is harmless
  *   ts    phone clock, ms – orders a player's own changes
  *   by    player id of the phone's owner
- *   type  score | settle | move | confirm | bbm | skip | submit | unsubmit | results
+ *   type  score | settle | pickup | move | confirm | bbm | skip | submit | unsubmit | results
  *
  *   score    {player, hole (1-18), strokes}  strokes: whole number, 0 = picked up, null = clear
  *   settle   {player, hole, strokes}         phones disagreed; the group agrees this score.
  *                                            Copies entered before it no longer count.
+ *                                            Not by the player whose score it is, unless nobody
+ *                                            else in the group has a working (unskipped) phone.
+ *   pickup   {player, hole}                  the player's own pick-up declaration (by === player):
+ *                                            0 on every phone, beats every copy and settle. Only the
+ *                                            player's own score event (their + / −) undoes it.
  *   move     {player, group}                 group key, or null = not playing (no-show)
  *   confirm  {group}                         the group's line-up is confirmed on the tee
  *   bbm      {player, in: true|false}        enter / withdraw from Big Boy Money
@@ -108,7 +113,13 @@ var HA = (function () {
           if (g && g.submitted && !isAdmin(round, e.by)) { ignored.push([e.id, 'group already submitted']); return; }
           var s = e.strokes;
           if (s !== null && !(Number.isInteger(s) && s >= 0 && s <= 15)) { ignored.push([e.id, 'bad strokes']); return; }
+          var pu = isPickup(settled, e.player, e.hole);
+          if (pu && e.by !== e.player) { ignored.push([e.id, 'picked up – only the player can change it']); return; }
           copies[e.player] = copies[e.player] || {};
+          if (pu) {                      // the player changing their own pick-up: back to normal scoring
+            delete settled[e.player][e.hole];
+            copies[e.player][e.hole] = {};
+          }
           copies[e.player][e.hole] = copies[e.player][e.hole] || {};
           if (s === null) delete copies[e.player][e.hole][e.by];
           else copies[e.player][e.hole][e.by] = { v: s, ts: e.ts };
@@ -118,8 +129,26 @@ var HA = (function () {
           if (!players[e.player] || !(Number.isInteger(e.hole) && e.hole >= 1 && e.hole <= 18) || !(Number.isInteger(e.strokes) && e.strokes >= 0)) { ignored.push([e.id, 'bad settle']); return; }
           g = groupOf(e.player);
           if (g && g.submitted && !isAdmin(round, e.by)) { ignored.push([e.id, 'group already submitted']); return; }
+          if (isPickup(settled, e.player, e.hole)) { ignored.push([e.id, 'picked up – only the player can change it']); return; }
+          // Your own score is settled by the others in the group – unless nobody else has a working phone.
+          if (e.by === e.player && g && g.players.some(function (p) { return p !== e.player && !g.skipped[p]; })) {
+            ignored.push([e.id, 'your own score is settled by the others in the group']); return;
+          }
           settled[e.player] = settled[e.player] || {};
           settled[e.player][e.hole] = { v: e.strokes, ts: e.ts, by: e.by };
+          return;
+
+        case 'pickup':
+          // The player declares their own pick-up: 0 on every phone, beats anything entered.
+          if (!players[e.player] || !(Number.isInteger(e.hole) && e.hole >= 1 && e.hole <= 18)) { ignored.push([e.id, 'bad pick-up']); return; }
+          if (e.by !== e.player) { ignored.push([e.id, 'only the player can declare a pick-up']); return; }
+          g = groupOf(e.player);
+          if (g && g.submitted && !isAdmin(round, e.by)) { ignored.push([e.id, 'group already submitted']); return; }
+          if (isPickup(settled, e.player, e.hole)) { ignored.push([e.id, 'already picked up']); return; }
+          copies[e.player] = copies[e.player] || {};
+          copies[e.player][e.hole] = {};
+          settled[e.player] = settled[e.player] || {};
+          settled[e.player][e.hole] = { v: 0, ts: e.ts, by: e.by, pickup: true };
           return;
 
         case 'skip':
@@ -191,6 +220,11 @@ var HA = (function () {
       requests: requests,
       ignored: ignored
     };
+  }
+
+  function isPickup(settled, pid, h) {
+    var st = (settled[pid] || {})[h];
+    return !!(st && st.pickup);
   }
 
   /** The scores that count for one hole: a settled score plus any copies entered after it. */
