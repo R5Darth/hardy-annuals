@@ -125,6 +125,18 @@ table.sc tr.tot td{font-weight:700;border-bottom:0}
 table.sc .bolts{margin:0 1px 0 0;vertical-align:0}
 table.sc .bolts svg{width:9px;height:9px}
 .strike{text-decoration:line-through}
+.pubtn{flex:none;min-height:44px;padding:0 14px;border-radius:12px;border:2px solid var(--gorse);background:transparent;color:var(--gorse);font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:20px;letter-spacing:.02em}
+.pubtn[aria-pressed=true]{background:var(--gorse);color:var(--ink)}
+.hsub2{flex:1;margin-left:12px;line-height:1.2}
+.puflag{display:inline-block;font-size:12px;font-weight:700;color:var(--ink);background:var(--gorse);border-radius:5px;padding:0 5px;margin-left:6px}
+.timer{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--rule);background:#fff;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.timer.on{background:var(--pine);border-color:var(--pine);color:#fff}
+.timer.late{background:var(--red);border-color:var(--red);color:#fff}
+.alarm{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;
+  color:#fff;background:var(--red);font-family:"Barlow Condensed",sans-serif;animation:flash .5s steps(1) infinite;padding:24px}
+.alarm b{font-size:56px;line-height:1}.alarm span{font-size:22px}
+@keyframes flash{50%{background:var(--pine)}}
+@media (prefers-reduced-motion:reduce){.alarm{animation:none}}
 </style>
 </head>
 <body>
@@ -180,6 +192,10 @@ function myCopy(s, pid, h) {          // what this phone shows: its own entry, o
   const mine = c[D.me];
   if (st && (!mine || mine.ts <= st.ts)) return st.v;
   return mine ? mine.v : null;
+}
+function pickedUp(s, pid, h) {        // the player has declared a pick-up on this hole (beats every phone)
+  const st = ((s.cards[pid] || {}).settled || {})[h];
+  return !!(st && st.pickup);
 }
 function bestValue(s, pid, h) {             // for the live board: agreed, else my copy, else anyone's
   const card = s.cards[pid]; if (!card) return null;
@@ -297,8 +313,10 @@ function headSub(s) {
   if (!D.round || !D.me) return '';
   const v = D.view || '';
   if (v === 'hole' || (!v && myGroup(s) && myGroup(s).confirmed)) {
-    const t = teeOf(D.me), h = D.hole;
-    return `<div class="hhead" style="margin-top:6px"><span class="hno">Hole ${h}</span><span class="sub">Par ${t.pars[h-1]} · SI ${t.si[h-1]}</span></div>`;
+    const t = teeOf(D.me), h = D.hole, g = myGroup(s);
+    const canPU = g && g.confirmed && !g.submitted && entered(D.me), pu = canPU && pickedUp(s, D.me, h);
+    const btn = canPU ? `<button class="pubtn" data-act="pickup" aria-pressed="${pu}" aria-label="${pu ? 'You picked up on this hole. Press plus on your score to change it.' : 'I picked up on this hole'}">${pu ? 'Picked up ✓' : 'Pick up'}</button>` : '';
+    return `<div class="hhead" style="margin-top:6px;align-items:center"><span class="hno">Hole ${h}</span><span class="sub hsub2">Par ${t.pars[h-1]}<br>SI ${t.si[h-1]}</span>${btn}</div>`;
   }
   return `<div class="row" style="margin-top:8px;justify-content:space-between"><span class="sub">${nm(D.me)}${badge(s, D.me)}</span>
     <button class="btn ghost" style="min-height:36px;color:var(--gorse);padding:0" data-act="switch">Not you?</button></div>`;
@@ -435,12 +453,13 @@ function holeView(s) {
     const shown = mine == null ? pp : mine;
     const tot = pointsFor(s, id, 1, 18);
     const numCls = 'num' + (mine == null ? ' unset' : '') + (mine === 0 ? ' pu' : '');
+    const pu = pickedUp(s, id, h), locked = g.submitted || (pu && id !== D.me);
     return `<div class="prow ${id === D.me ? 'me' : ''}">
       <div class="grow"><div class="name" style="display:flex;align-items:center"><span style="overflow:hidden;text-overflow:ellipsis">${sn(id)}</span>${bolts(sh)}${badge(s, id)}</div>
-      <div class="small">off ${phOf(id)}${sh < 0 ? ' · gives a shot' : ''} · ${tot.pts} pts thru ${tot.thru}</div></div>
-      <button class="step minus" aria-label="One fewer for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="-1" ${g.submitted ? 'disabled' : ''}>−</button>
+      <div class="small">${pu ? `<span class="puflag" style="margin-left:0">Picked up</span> ${id === D.me ? '+ to change' : 'their call'}` : `off ${phOf(id)}${sh < 0 ? ' · gives a shot' : ''} · ${tot.pts} pts thru ${tot.thru}`}</div></div>
+      <button class="step minus" aria-label="One fewer for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="-1" ${locked || (pu && id === D.me) ? 'disabled' : ''}>−</button>
       <div class="${numCls}" aria-label="${mine == null ? 'not entered' : mine === 0 ? 'picked up' : mine + ' strokes'}">${mine === 0 ? 'P/U' : shown}</div>
-      <button class="step plus" aria-label="One more for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="1" ${g.submitted ? 'disabled' : ''}>+</button>
+      <button class="step plus" aria-label="One more for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="1" ${locked ? 'disabled' : ''}>+</button>
       <div class="pts">${mine == null ? '' : `<b>${HA.points(mine, pp, sh)}</b><span class="small">pts</span>`}</div></div>`;
   }).join('');
   const dots = Array.from({ length: 18 }, (_, i) => {
@@ -454,9 +473,10 @@ function holeView(s) {
   const nextLabel = missing ? (next ? `Save hole · on to ${next} ›` : 'Save hole · check cards ›') : (next ? `Hole ${next} ›` : 'Check cards ›');
   return `${g.submitted ? '<div class="note ok" style="margin-bottom:10px">Cards submitted. Thanks!</div>' : ''}
     <div class="row" style="justify-content:space-between;margin:-4px 0 6px"><span class="small">${esc(g.time)} group</span>
+      ${timerButton()}
       <button class="btn ghost" style="min-height:40px;padding:0 4px" data-act="go" data-view="tee">Group &amp; BBM ›</button></div>
     <div class="stack">${rows}</div>
-    <p class="small" style="text-align:center;margin:8px 0 14px">${bolts(1)} = gets a shot here. Grey = not entered yet (shows par). − at 1 = pick-up.</p>
+    <p class="small" style="text-align:center;margin:8px 0 14px">${bolts(1)} = gets a shot here. Grey = not entered yet (shows par). − at 1 = pick-up for anyone; Pick up (top) = your own.</p>
     <div class="dots" style="margin-bottom:6px">${dots}</div>
     <p class="small" style="margin:0 0 12px;text-align:center"><span class="lamp" style="background:#7fd18b;margin-left:0"></span>all phones agree<span class="lamp" style="background:#f0a500"></span>waiting<span class="lamp" style="background:var(--red)"></span>disagree – see Card</p>
     <div class="hnav"><button class="btn" style="flex:1;min-height:56px" data-act="hole" data-h="${h === 1 ? 18 : h - 1}">‹ ${h === 1 ? 18 : h - 1}</button>
@@ -480,6 +500,8 @@ function holeLamp(s, g, h) {
 }
 
 /* ---------------------------------------------------------------- card: check + submit */
+/** Someone else in the group has a working phone, so they settle your score (agreed 8 Dec). */
+function othersCanSettle(g) { return g.players.some(p => p !== D.me && (g.skipped || []).indexOf(p) < 0); }
 function cardView(s) {
   const g = myGroup(s);
   if (!g || !g.players.length) return '<p class="muted">Join a group first.</p>';
@@ -506,9 +528,14 @@ function cardView(s) {
   const clashHtml = byHole.map(({ h, rows }) => `<div class="note warn stack"><div><b>Hole ${h}</b></div>${rows.map(([id, , c]) => {
     const vals = [...new Set(Object.values(c))].sort((a, b) => a - b);
     const who = Object.keys(c).map(by => `${by === D.me ? 'your phone' : sn(by) + '’s phone'} says ${c[by] === 0 ? 'P/U' : c[by]}`).join(', ');
+    if (id === D.me && othersCanSettle(g)) return `<div><b>Your score:</b> ${who}.</div>
+      <div class="small" style="color:var(--ink)">One of your playing partners needs to sort this out on their phone.</div>`;
     return `<div><b>${nm(id)}:</b> ${who}.</div>
       <div class="row">${vals.map(v => `<button class="btn" style="flex:1" data-act="settle" data-id="${esc(id)}" data-h="${h}" data-v="${v}">It was ${v === 0 ? 'a pick-up' : v}</button>`).join('')}</div>`;
   }).join('')}</div>`).join('');
+  const pus = [];
+  for (let h = 1; h <= 18; h++) ids.forEach(id => { if (pickedUp(s, id, h)) pus.push(`${id === D.me ? 'You' : sn(id)} picked up on ${h}`); });
+  const puHtml = pus.length ? `<div class="note info" style="margin-bottom:12px">${pus.map(esc).join('<br>')}</div>` : '';
   const problems = g.problems || [];
   const missing = problems.filter(p => /no score/.test(p));
   // Phones in the group that haven't got the whole card yet (they must all be in step to submit)
@@ -527,7 +554,7 @@ function cardView(s) {
        <button class="chip" data-act="skip-ask" data-id="${esc(ph)}">Phone’s dead</button></div>`).join('');
   const skippedHtml = (g.skipped || []).length && !g.submitted ? `<p class="small">Not waiting for: ${(g.skipped || []).map(id => sn(id) + '’s phone').join(', ')}.</p>` : '';
   const totals = ids.map(id => `<span><span class="muted">${sn(id)}</span> <b class="cond" style="font-size:22px">${pointsFor(s, id, 1, 18).pts}</b></span>`).join('');
-  return `${clashHtml || gapHtml ? `<div class="stack" style="margin-bottom:12px">${clashHtml}${gapHtml}</div>` : ''}${skippedHtml}
+  return `${clashHtml || gapHtml ? `<div class="stack" style="margin-bottom:12px">${clashHtml}${gapHtml}</div>` : ''}${skippedHtml}${puHtml}
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${half(1, 'Out')}${half(10, 'In')}</div>
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin:12px 2px">${totals}</div>
     ${g.submitted ? `<div class="note ok">Submitted by ${nm(g.submittedBy)}. ${isAdmin() ? '<button class="btn ghost" data-act="unsubmit">Reopen</button>' : ''}</div>`
@@ -637,6 +664,50 @@ function openSheet(name) { ui.sheet = sheets[name]; render(); }
 function closeSheet() { ui.sheet = null; render(); }
 function toast(msg) { clearTimeout(toastTimer); let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; toastTimer = setTimeout(() => t.remove(), 3500); }
 
+/* ============================================================ 3-minute ball search */
+const SEARCH_MS = 3 * 60 * 1000;
+let audio = null, tick = null;
+function timerLeft() { return ui.timerEnd ? Math.max(0, ui.timerEnd - Date.now()) : null; }
+function timerText() {
+  const left = timerLeft();
+  if (left == null) return '⏱ 3 min search';
+  const sec = Math.ceil(left / 1000);
+  return '⏱ ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') + ' · stop';
+}
+function timerButton() {
+  const left = timerLeft();
+  return `<button id="ballTimer" class="timer${left != null ? (left < 30000 ? ' late' : ' on') : ''}" data-act="timer" aria-label="${left == null ? 'Start a 3 minute ball search' : 'Stop the ball search timer'}">${timerText()}</button>`;
+}
+function timerPaint() {
+  const b = document.getElementById('ballTimer'), left = timerLeft();
+  if (b) { b.textContent = timerText(); b.className = 'timer' + (left != null ? (left < 30000 ? ' late' : ' on') : ''); }
+  if (left === 0) { ui.timerEnd = null; clearInterval(tick); tick = null; alarmOn(); timerPaint(); }
+}
+function timerPress() {
+  if (ui.timerEnd) { ui.timerEnd = null; clearInterval(tick); tick = null; timerPaint(); return; }
+  // A tap is needed to let the phone make a sound later (iPhones), so get the sound ready now.
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); beep(0, 0.01, 0); } catch (e) { audio = null; }
+  ui.timerEnd = Date.now() + SEARCH_MS;
+  clearInterval(tick); tick = setInterval(timerPaint, 250); timerPaint();
+}
+function beep(at, len, vol) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+  o.type = 'square'; o.frequency.value = 1760; o.connect(g); g.connect(audio.destination);
+  g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(0, t + len); o.start(t); o.stop(t + len + 0.02);
+}
+function alarmOn() {
+  try { if (audio) { audio.resume(); for (let i = 0; i < 4; i++) { beep(i * 0.9, 0.18, 0.5); beep(i * 0.9 + 0.3, 0.18, 0.5); } } } catch (e) {}
+  try { if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
+  if (document.querySelector('.alarm')) return;
+  const a = document.createElement('div');
+  a.className = 'alarm'; a.setAttribute('role', 'alertdialog'); a.setAttribute('aria-label', 'Three minutes are up'); a.dataset.act = 'alarm-off';
+  a.innerHTML = '<b>Time’s up</b><span>3 minutes – the ball is lost</span><span style="font-size:17px;margin-top:18px;opacity:.9">Tap to close</span>';
+  document.body.appendChild(a);
+}
+function alarmOff() { const a = document.querySelector('.alarm'); if (a) a.remove(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.timerEnd) timerPaint(); });
+
 /* ============================================================ actions */
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]');
@@ -663,6 +734,11 @@ document.addEventListener('click', ev => {
     case 'bbm': ui.sheet = null; add('bbm', { player: D.me, in: el.dataset.in === '1' }); toast(el.dataset.in === '1' ? 'You’re in the BBM. Bring £' + (D.round.bbmStake || 5) + ' cash.' : 'You’re out of the BBM.'); break;
     case 'step': {
       const id = el.dataset.id, h = D.hole, d = Number(el.dataset.d), cur = myCopy(s, id, h), par = teeOf(id).pars[h - 1];
+      if (pickedUp(s, id, h)) {
+        if (id !== D.me) { toast(P(id).name.split(' ')[0] + ' picked up – only they can change it'); break; }
+        if (d > 0) add('score', { player: id, hole: h, strokes: par });
+        break;
+      }
       let v = cur == null ? par + d : (cur === 0 ? (d > 0 ? 1 : 0) : cur + d);
       if (v < 1 && cur !== 0) v = 0;            // − at 1 = picked up
       if (v > 15) v = 15;
@@ -673,6 +749,12 @@ document.addEventListener('click', ev => {
       g.players.forEach(id => { if (myCopy(s, id, h) == null) add('score', { player: id, hole: h, strokes: teeOf(id).pars[h - 1] }); });
       if (h === 18) go('card'); else { D.hole = h + 1; go('hole'); }
       break; }
+    case 'pickup': {
+      if (pickedUp(s, D.me, D.hole)) { toast('Press + on your score to change it'); break; }
+      add('pickup', { player: D.me, hole: D.hole }); toast('Picked up on ' + D.hole + '. Press + on your score to change it.');
+      break; }
+    case 'timer': timerPress(); break;
+    case 'alarm-off': alarmOff(); break;
     case 'settle': add('settle', { player: el.dataset.id, hole: Number(el.dataset.h), strokes: Number(el.dataset.v) }); break;
     case 'submit-ask': openSheet('submit'); break;
     case 'skip-ask': ui.skipId = el.dataset.id; openSheet('skip'); break;
