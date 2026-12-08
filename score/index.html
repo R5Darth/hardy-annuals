@@ -506,9 +506,9 @@ function holeView(s) {
   const next = h === 18 ? null : h + 1;
   const nextLabel = missing ? (next ? `Save hole · on to ${next} ›` : 'Save hole · check cards ›') : (next ? `Hole ${next} ›` : 'Check cards ›');
   return `${g.submitted ? '<div class="note ok" style="margin-bottom:10px">Cards submitted. Thanks!</div>' : ''}
-    <div class="row" style="justify-content:space-between;margin:-4px 0 6px"><span class="small">${esc(g.time)} group</span>
+    <div class="row" style="justify-content:space-between;margin:-4px 0 6px"><span class="small" style="white-space:nowrap">${esc(g.time)}${liveSearches(s).length ? '' : ' group'}</span>
       ${timerButton()}
-      <button class="btn ghost" style="min-height:40px;padding:0 4px" data-act="go" data-view="tee">Group &amp; BBM ›</button></div>
+      <button class="btn ghost" style="min-height:40px;padding:0 4px;white-space:nowrap" data-act="go" data-view="tee">Group &amp; BBM ›</button></div>
     <div class="stack">${rows}</div>
     <p class="small" style="text-align:center;margin:8px 0 14px">${bolts(1)} = gets a shot here. Grey = not entered yet (shows par). − at 1 = pick-up for anyone; Pick up (top) = your own.</p>
     <div class="dots" style="margin-bottom:6px">${dots}</div>
@@ -715,10 +715,15 @@ function previewHtml(p, target) {
 function sheet(html) { return `<div class="veil" data-act="close"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`; }
 const sheets = {
   whose: s => {
-    const g = myGroup(s), ids = g ? [D.me].concat(g.players.filter(id => id !== D.me)).filter(id => g.players.indexOf(id) >= 0) : [];
     return sheet(`<h2>Whose ball?</h2><p class="muted">Starts the 3 minutes on every phone in the group. It goes in the search log on the stats page.</p>
-      <div class="stack">${ids.map(id => `<button class="btn big${id === D.me ? ' primary' : ''}" data-act="search" data-id="${esc(id)}">${id === D.me ? 'Mine' : nm(id)}</button>`).join('')}
-      <button class="btn big ghost" data-act="close">Cancel</button></div>`);
+      <div class="stack">${whoseButtons(s)}<button class="btn big ghost" data-act="close">Cancel</button></div>`);
+  },
+  searches: s => {
+    const xs = liveSearches(s), more = whoseButtons(s);
+    return sheet(`<h2>Ball search${xs.length > 1 ? 'es' : ''}</h2>
+      <div class="stack">${xs.map(x => `<button class="btn big red" data-act="search-stop" data-sid="${esc(x.id)}">Stop ${x.player === D.me ? 'yours' : esc(shortName(x.player)) + '’s'}</button>`).join('')}</div>
+      ${more ? `<p class="muted" style="margin:16px 0 8px">Someone else looking too? Start another:</p><div class="stack">${more}</div>` : ''}
+      <div class="stack" style="margin-top:8px"><button class="btn big ghost" data-act="close">Close</button></div>`);
   },
   bbm: s => {
     const inNow = s.bbm.indexOf(D.me) >= 0;
@@ -754,32 +759,42 @@ const sheets = {
       <button class="btn big primary" data-act="close">Got it</button>`);
   }
 };
+function whoseButtons(s) {              // everyone in the group not already being searched for, me first
+  const g = myGroup(s); if (!g) return '';
+  const busy = liveSearches(s).map(x => x.player);
+  return [D.me].concat(g.players.filter(id => id !== D.me)).filter(id => g.players.indexOf(id) >= 0 && busy.indexOf(id) < 0)
+    .map(id => `<button class="btn big${id === D.me ? ' primary' : ''}" data-act="search" data-id="${esc(id)}">${id === D.me ? 'Mine' : nm(id)}</button>`).join('');
+}
 function openSheet(name) { ui.sheet = sheets[name]; render(); }
 function closeSheet() { ui.sheet = null; render(); }
 function toast(msg) { clearTimeout(toastTimer); let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; toastTimer = setTimeout(() => t.remove(), 3500); }
 
 /* ============================================================ 3-minute ball search */
 // Pressing ⏱ asks whose ball it is, then sends a `search` event, so every phone in the group shows
-// the same countdown (and the stats page logs it). Pressing it again stops it for everyone.
+// the same countdown (and the stats page logs it). While searches are running, pressing it offers to
+// stop one (for everyone) or start another for someone else – two players can be looking at once.
 // Two phones that start a search for the same ball count once (core.js). Every press is logged.
+// Running out at 3:00 is just logged as 3:00: nobody's ball is called lost (Craig, 8 Dec).
 const SEARCH_MS = 3 * 60 * 1000;
 let audio = null;
 const mins = ms => { const sec = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
-function liveSearch(s) {              // the group's search that's still running, if any
-  s = s || state(); if (!s || !D.me) return null;
-  const g = myGroup(s); if (!g) return null;
-  const live = (s.searches || []).filter(x => !x.ended && g.players.indexOf(x.player) >= 0 && Date.now() - x.start < SEARCH_MS);
-  return live.length ? live[live.length - 1] : null;
+function liveSearches(s) {           // the group's searches still running, the one ending soonest first
+  s = s || state(); if (!s || !D.me) return [];
+  const g = myGroup(s); if (!g) return [];
+  return (s.searches || []).filter(x => !x.ended && g.players.indexOf(x.player) >= 0 && Date.now() - x.start < SEARCH_MS)
+    .sort((a, b) => a.start - b.start);
 }
+function liveSearch(s) { return liveSearches(s)[0] || null; }
+const ballOf = id => id === D.me ? 'yours' : shortName(id).split(' ').slice(-1)[0];
 const whoseBall = id => id === D.me ? 'your ball' : shortName(id).split(' ').slice(-1)[0] + '’s ball';
-function timerText(x) {
+function timerText(x, n) {
   if (!x) return '⏱ 3 min search';
-  return '⏱ ' + mins(x.start + SEARCH_MS - Date.now()) + ' · ' + esc(x.player === D.me ? 'yours' : shortName(x.player).split(' ').slice(-1)[0]);
+  return '⏱ ' + mins(x.start + SEARCH_MS - Date.now()) + ' · ' + esc(ballOf(x.player)) + (n > 1 ? ' +' + (n - 1) : '');
 }
 function timerClass(x) { return 'timer' + (x ? (x.start + SEARCH_MS - Date.now() < 30000 ? ' late' : ' on') : ''); }
 function timerButton() {
-  const x = liveSearch();
-  return `<button id="ballTimer" class="${timerClass(x)}" data-act="timer" aria-label="${x ? 'Stop the search for ' + esc(whoseBall(x.player)) : 'Start a 3 minute ball search'}">${timerText(x)}</button>`;
+  const xs = liveSearches(), x = xs[0];
+  return `<button id="ballTimer" class="${timerClass(x)}" data-act="timer" aria-label="${x ? 'Ball searches running: stop one or start another' : 'Start a 3 minute ball search'}">${timerText(x, xs.length)}</button>`;
 }
 function timerPaint() {
   const s = state(); if (!s) return;
@@ -792,14 +807,17 @@ function timerPaint() {
     if (Date.now() - x.start < SEARCH_MS + 60000 && !ui.alarmed[x.id]) { ui.alarmed[x.id] = true; alarmOn(x.player); }
     if (x.by.indexOf(D.me) >= 0 && !(ui.endSent || {})[x.id]) { ui.endSent = Object.assign(ui.endSent || {}, { [x.id]: true }); add('searchend', { sid: x.id, secs: 180 }); }
   });
-  const b = document.getElementById('ballTimer'), x = liveSearch(s);
-  if (b) { b.innerHTML = timerText(x); b.className = timerClass(x); }
+  const b = document.getElementById('ballTimer'), xs = liveSearches(s);
+  if (b) { b.innerHTML = timerText(xs[0], xs.length); b.className = timerClass(xs[0]); }
+  if (ui.sheet === sheets.searches && !xs.length) closeSheet();   // the last one stopped or ran out
 }
 setInterval(() => { if (!document.hidden) timerPaint(); }, 500);   // also catches a search running out while on another screen
-function timerPress() {
-  const x = liveSearch();
-  if (x) { add('searchend', { sid: x.id, secs: Math.round((Date.now() - x.start) / 1000) }); toast('Search stopped'); return; }
-  openSheet('whose');
+function timerPress() { openSheet(liveSearches().length ? 'searches' : 'whose'); }
+function searchStop(sid) {
+  const x = liveSearches().find(y => y.id === sid);
+  ui.sheet = null;
+  if (x) { add('searchend', { sid: x.id, secs: Math.round((Date.now() - x.start) / 1000) }); toast('Search stopped'); }
+  else render();
 }
 function searchStart(pid) {
   // A tap is needed to let the phone make a sound later (iPhones), so get the sound ready now.
@@ -820,7 +838,7 @@ function alarmOn(pid) {
   if (document.querySelector('.alarm')) return;
   const a = document.createElement('div');
   a.className = 'alarm'; a.setAttribute('role', 'alertdialog'); a.setAttribute('aria-label', 'Three minutes are up'); a.dataset.act = 'alarm-off';
-  a.innerHTML = `<b>Time’s up</b><span>3 minutes – ${pid ? esc(whoseBall(pid)) + ' is lost' : 'the ball is lost'}</span><span style="font-size:17px;margin-top:18px;opacity:.9">Tap to close</span>`;
+  a.innerHTML = `<b>Time’s up</b><span>3 minutes are up${pid ? ' – ' + esc(whoseBall(pid)) : ''}</span><span style="font-size:17px;margin-top:18px;opacity:.9">Tap to close</span>`;
   document.body.appendChild(a);
 }
 function alarmOff() { const a = document.querySelector('.alarm'); if (a) a.remove(); }
@@ -873,6 +891,7 @@ document.addEventListener('click', ev => {
       break; }
     case 'timer': timerPress(); break;
     case 'search': searchStart(el.dataset.id); break;
+    case 'search-stop': searchStop(el.dataset.sid); break;
     case 'alarm-off': alarmOff(); break;
     case 'settle': add('settle', { player: el.dataset.id, hole: Number(el.dataset.h), strokes: Number(el.dataset.v) }); break;
     case 'submit-ask': openSheet('submit'); break;
