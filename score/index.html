@@ -130,7 +130,7 @@ table.sc .bolts svg{width:9px;height:9px}
 .pubtn[aria-pressed=true]{background:var(--gorse);color:var(--ink)}
 .hsub2{flex:1;margin-left:12px;line-height:1.2}
 .puflag{display:inline-block;font-size:12px;font-weight:700;color:var(--ink);background:var(--gorse);border-radius:5px;padding:0 5px;margin-left:6px}
-.timer{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--rule);background:#fff;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.timer{min-height:40px;padding:0 12px;white-space:nowrap;border-radius:999px;border:1px solid var(--rule);background:#fff;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 .timer.on{background:var(--pine);border-color:var(--pine);color:#fff}
 .timer.late{background:var(--red);border-color:var(--red);color:#fff}
 .alarm{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;
@@ -569,6 +569,7 @@ function cardView(s) {
   }).join('')}</div>`).join('');
   const pus = [];
   for (let h = 1; h <= 18; h++) ids.forEach(id => { if (pickedUp(s, id, h)) pus.push(`${id === D.me ? 'You' : sn(id)} picked up on ${h}`); });
+  (s.searches || []).filter(x => ids.indexOf(x.player) >= 0).forEach(x => pus.push(`Ball search on ${x.hole}: ${x.player === D.me ? 'yours' : shortName(x.player)} (${x.ended ? mins(x.secs * 1000) : Date.now() - x.start < SEARCH_MS ? 'still looking' : '3:00'})`));
   const puHtml = pus.length ? `<div class="note info" style="margin-bottom:12px">${pus.map(esc).join('<br>')}</div>` : '';
   const problems = g.problems || [];
   const missing = problems.filter(p => /no score/.test(p));
@@ -713,6 +714,12 @@ function previewHtml(p, target) {
 /* ---------------------------------------------------------------- sheets */
 function sheet(html) { return `<div class="veil" data-act="close"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`; }
 const sheets = {
+  whose: s => {
+    const g = myGroup(s), ids = g ? [D.me].concat(g.players.filter(id => id !== D.me)).filter(id => g.players.indexOf(id) >= 0) : [];
+    return sheet(`<h2>Whose ball?</h2><p class="muted">Starts the 3 minutes on every phone in the group. It goes in the search log on the stats page.</p>
+      <div class="stack">${ids.map(id => `<button class="btn big${id === D.me ? ' primary' : ''}" data-act="search" data-id="${esc(id)}">${id === D.me ? 'Mine' : nm(id)}</button>`).join('')}
+      <button class="btn big ghost" data-act="close">Cancel</button></div>`);
+  },
   bbm: s => {
     const inNow = s.bbm.indexOf(D.me) >= 0;
     return sheet(inNow
@@ -752,30 +759,54 @@ function closeSheet() { ui.sheet = null; render(); }
 function toast(msg) { clearTimeout(toastTimer); let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); } t.textContent = msg; toastTimer = setTimeout(() => t.remove(), 3500); }
 
 /* ============================================================ 3-minute ball search */
+// Pressing ⏱ asks whose ball it is, then sends a `search` event, so every phone in the group shows
+// the same countdown (and the stats page logs it). Pressing it again stops it for everyone.
+// Two phones that start a search for the same ball count once (core.js). Every press is logged.
 const SEARCH_MS = 3 * 60 * 1000;
-let audio = null, tick = null;
-function timerLeft() { return ui.timerEnd ? Math.max(0, ui.timerEnd - Date.now()) : null; }
-function timerText() {
-  const left = timerLeft();
-  if (left == null) return '⏱ 3 min search';
-  const sec = Math.ceil(left / 1000);
-  return '⏱ ' + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') + ' · stop';
+let audio = null;
+const mins = ms => { const sec = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+function liveSearch(s) {              // the group's search that's still running, if any
+  s = s || state(); if (!s || !D.me) return null;
+  const g = myGroup(s); if (!g) return null;
+  const live = (s.searches || []).filter(x => !x.ended && g.players.indexOf(x.player) >= 0 && Date.now() - x.start < SEARCH_MS);
+  return live.length ? live[live.length - 1] : null;
 }
+const whoseBall = id => id === D.me ? 'your ball' : shortName(id).split(' ').slice(-1)[0] + '’s ball';
+function timerText(x) {
+  if (!x) return '⏱ 3 min search';
+  return '⏱ ' + mins(x.start + SEARCH_MS - Date.now()) + ' · ' + esc(x.player === D.me ? 'yours' : shortName(x.player).split(' ').slice(-1)[0]);
+}
+function timerClass(x) { return 'timer' + (x ? (x.start + SEARCH_MS - Date.now() < 30000 ? ' late' : ' on') : ''); }
 function timerButton() {
-  const left = timerLeft();
-  return `<button id="ballTimer" class="timer${left != null ? (left < 30000 ? ' late' : ' on') : ''}" data-act="timer" aria-label="${left == null ? 'Start a 3 minute ball search' : 'Stop the ball search timer'}">${timerText()}</button>`;
+  const x = liveSearch();
+  return `<button id="ballTimer" class="${timerClass(x)}" data-act="timer" aria-label="${x ? 'Stop the search for ' + esc(whoseBall(x.player)) : 'Start a 3 minute ball search'}">${timerText(x)}</button>`;
 }
 function timerPaint() {
-  const b = document.getElementById('ballTimer'), left = timerLeft();
-  if (b) { b.textContent = timerText(); b.className = 'timer' + (left != null ? (left < 30000 ? ' late' : ' on') : ''); }
-  if (left === 0) { ui.timerEnd = null; clearInterval(tick); tick = null; alarmOn(); timerPaint(); }
+  const s = state(); if (!s) return;
+  // A search that's run its 3 minutes: the alarm (once), and the phone(s) that started it log the full 3:00.
+  (s.searches || []).forEach(x => {
+    if (x.ended || Date.now() - x.start < SEARCH_MS) return;
+    const g = myGroup(s);
+    if (!g || g.players.indexOf(x.player) < 0) return;
+    ui.alarmed = ui.alarmed || {};
+    if (Date.now() - x.start < SEARCH_MS + 60000 && !ui.alarmed[x.id]) { ui.alarmed[x.id] = true; alarmOn(x.player); }
+    if (x.by.indexOf(D.me) >= 0 && !(ui.endSent || {})[x.id]) { ui.endSent = Object.assign(ui.endSent || {}, { [x.id]: true }); add('searchend', { sid: x.id, secs: 180 }); }
+  });
+  const b = document.getElementById('ballTimer'), x = liveSearch(s);
+  if (b) { b.innerHTML = timerText(x); b.className = timerClass(x); }
 }
+setInterval(() => { if (!document.hidden) timerPaint(); }, 500);   // also catches a search running out while on another screen
 function timerPress() {
-  if (ui.timerEnd) { ui.timerEnd = null; clearInterval(tick); tick = null; timerPaint(); return; }
+  const x = liveSearch();
+  if (x) { add('searchend', { sid: x.id, secs: Math.round((Date.now() - x.start) / 1000) }); toast('Search stopped'); return; }
+  openSheet('whose');
+}
+function searchStart(pid) {
   // A tap is needed to let the phone make a sound later (iPhones), so get the sound ready now.
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); beep(0, 0.01, 0); } catch (e) { audio = null; }
-  ui.timerEnd = Date.now() + SEARCH_MS;
-  clearInterval(tick); tick = setInterval(timerPaint, 250); timerPaint();
+  ui.sheet = null;
+  add('search', { sid: uid(), player: pid, hole: D.hole });
+  timerPaint();
 }
 function beep(at, len, vol) {
   if (!audio) return;
@@ -783,17 +814,17 @@ function beep(at, len, vol) {
   o.type = 'square'; o.frequency.value = 1760; o.connect(g); g.connect(audio.destination);
   g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(0, t + len); o.start(t); o.stop(t + len + 0.02);
 }
-function alarmOn() {
+function alarmOn(pid) {
   try { if (audio) { audio.resume(); for (let i = 0; i < 4; i++) { beep(i * 0.9, 0.18, 0.5); beep(i * 0.9 + 0.3, 0.18, 0.5); } } } catch (e) {}
   try { if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]); } catch (e) {}
   if (document.querySelector('.alarm')) return;
   const a = document.createElement('div');
   a.className = 'alarm'; a.setAttribute('role', 'alertdialog'); a.setAttribute('aria-label', 'Three minutes are up'); a.dataset.act = 'alarm-off';
-  a.innerHTML = '<b>Time’s up</b><span>3 minutes – the ball is lost</span><span style="font-size:17px;margin-top:18px;opacity:.9">Tap to close</span>';
+  a.innerHTML = `<b>Time’s up</b><span>3 minutes – ${pid ? esc(whoseBall(pid)) + ' is lost' : 'the ball is lost'}</span><span style="font-size:17px;margin-top:18px;opacity:.9">Tap to close</span>`;
   document.body.appendChild(a);
 }
 function alarmOff() { const a = document.querySelector('.alarm'); if (a) a.remove(); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.timerEnd) timerPaint(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) timerPaint(); });
 
 /* ============================================================ actions */
 document.addEventListener('click', ev => {
@@ -841,6 +872,7 @@ document.addEventListener('click', ev => {
       add('pickup', { player: D.me, hole: D.hole }); toast('Picked up on ' + D.hole + '. Press + on your score to change it.');
       break; }
     case 'timer': timerPress(); break;
+    case 'search': searchStart(el.dataset.id); break;
     case 'alarm-off': alarmOff(); break;
     case 'settle': add('settle', { player: el.dataset.id, hole: Number(el.dataset.h), strokes: Number(el.dataset.v) }); break;
     case 'submit-ask': openSheet('submit'); break;
