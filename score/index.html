@@ -293,7 +293,7 @@ async function sync() {
     lastOk = Date.now(); lastErr = '';
     save();
   } catch (e) {
-    lastErr = e.name === 'AbortError' ? 'No signal' : (navigator.onLine === false ? 'No signal' : String(e.message || e));
+    lastErr = navigator.onLine === false ? 'No signal' : 'Busy';   // a slow or unhappy store isn't the signal's fault (9 Dec)
   } finally {
     syncing = false; render();
     timer = setTimeout(sync, D.pending.length ? 8000 : POLL);
@@ -329,7 +329,8 @@ function render() {
 function renderHeader(s) {
   const n = D.pending.length;
   let dot = 'dot', text = 'All sent';
-  if (lastErr && n) { dot += ' off'; text = 'Saved · ' + n + ' waiting for signal'; }
+  if (lastErr === 'Busy') { dot += ' wait'; text = 'Busy – retrying'; }
+  else if (lastErr && n) { dot += ' off'; text = 'Saved · ' + n + ' waiting for signal'; }
   else if (n) { dot += ' wait'; text = 'Saved · ' + n + ' to send'; }
   else if (lastErr) { dot += ' off'; text = lastErr === 'No signal' ? 'No signal' : 'Can’t reach store'; }
   const r = D.round;
@@ -572,8 +573,12 @@ function cardView(s) {
   const byHole = [];
   clashes.forEach(x => { const last = byHole[byHole.length - 1]; if (last && last.h === x[1]) last.rows.push(x); else byHole.push({ h: x[1], rows: [x] }); });
   const clashHtml = byHole.map(({ h, rows }) => `<div class="note warn stack"><div><b>Hole ${h}</b></div>${rows.map(([id, , c]) => {
-    const vals = [...new Set(Object.values(c))].sort((a, b) => a - b);
-    const who = Object.keys(c).map(by => `${by === D.me ? 'your phone' : sn(by) + '’s phone'} says ${c[by] === 0 ? 'P/U' : c[by]}`).join(', ');
+    // A score agreed earlier ("It was 3") still counts: show it and offer it, as well as any phone that's changed since (9 Dec).
+    const st = (s.cards[id].settled || {})[h];
+    const vals = [...new Set(Object.values(c).concat(st ? [st.v] : []))].sort((a, b) => a - b);
+    const sv = v => v === 0 ? 'P/U' : v;
+    const who = Object.keys(c).map(by => `${by === D.me ? 'your phone' : sn(by) + '’s phone'} says ${sv(c[by])}`)
+      .concat(st ? [`agreed earlier: ${sv(st.v)}`] : []).join(', ');
     if (id === D.me && othersCanSettle(g)) return `<div><b>Your score:</b> ${who}.</div>
       <div class="small" style="color:var(--ink)">One of your playing partners needs to sort this out on their phone.</div>`;
     return `<div><b>${nm(id)}:</b> ${who}.</div>
