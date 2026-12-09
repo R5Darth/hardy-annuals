@@ -165,6 +165,8 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'e' + Date.now().to
 let D = load();                 // everything kept on the phone
 let STATE = null, STATE_KEY = '';
 let syncing = false, lastOk = 0, lastErr = '', timer = null, toastTimer = null;
+let lastView = '', nextSyncAt = 0;
+const FAST = 5000;              // check in every 5 s while our group has a clash on the screen we're looking at (9 Dec)
 let ui = { boardTab: 'round', sheet: null, waitingFor: null };
 
 function load() {
@@ -296,14 +298,27 @@ async function sync() {
     lastErr = navigator.onLine === false ? 'No signal' : 'Busy';   // a slow or unhappy store isn't the signal's fault (9 Dec)
   } finally {
     syncing = false; render();
-    timer = setTimeout(sync, D.pending.length ? 8000 : POLL);
+    later(D.pending.length ? 8000 : pollDelay());
   }
 }
+function later(ms) { clearTimeout(timer); nextSyncAt = Date.now() + ms; timer = setTimeout(sync, ms); }
+/** Our group has phones disagreeing and we're looking at it: the hole being scored has a clash, or the
+    Card screen with any clash. Then check in every 5 s so a settle on another phone shows quickly. */
+function clashOnScreen(s) {
+  if (!D.me || document.hidden) return false;
+  s = s || state(); const g = myGroup(s);
+  if (!g || g.submitted) return false;
+  if (lastView === 'hole') return holeLamp(s, g, D.hole) === 'clash';
+  if (lastView === 'card') return g.players.some(id => Object.keys((s.cards[id] || { conflicts: {} }).conflicts).length);
+  return false;
+}
+function pollDelay() { try { return clashOnScreen() ? FAST : POLL; } catch (e) { return POLL; } }
 addEventListener('online', () => sync());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 
 /* ============================================================ rendering */
 function render() {
+  lastView = '';
   const s = state();
   renderHeader(s);
   const app = $('#app'), tabs = $('#tabs');
@@ -321,6 +336,9 @@ function render() {
   if (!D.me || !entered(D.me) || !roundDay() || offNow()) { if (v !== 'home' && v !== 'board' && !(v === 'admin' && isAdmin())) v = 'home'; }
   if (v === 'admin' && !isAdmin()) v = 'home';
   if (document.activeElement && document.activeElement.id === 'pin') return;   // don't wipe a PIN being typed
+  lastView = v;
+  // a clash has just appeared on this screen: don't sit out the rest of a 15 s wait
+  if (!syncing && timer && nextSyncAt - Date.now() > FAST) { try { if (clashOnScreen(s)) later(FAST); } catch (e) {} }
   tabs.hidden = false; tabs.innerHTML = navHtml(v, s);
   app.innerHTML = ({ home: homeView, tee: teeView, hole: holeView, card: cardView, board: boardView, admin: adminView })[v](s);
   if (ui.sheet) $('#layer').innerHTML = ui.sheet(s); else $('#layer').innerHTML = '';
