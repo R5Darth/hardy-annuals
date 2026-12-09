@@ -518,9 +518,9 @@ function holeView(s) {
   const next = h === 18 ? null : h + 1;
   const nextLabel = missing ? (next ? `Save hole · on to ${next} ›` : 'Save hole · check cards ›') : (next ? `Hole ${next} ›` : 'Check cards ›');
   return `${g.submitted ? '<div class="note ok" style="margin-bottom:10px">Cards submitted. Thanks!</div>' : ''}
-    <div class="row" style="justify-content:space-between;margin:-4px 0 6px"><span class="small" style="white-space:nowrap">${esc(g.time)}${liveSearches(s).length ? '' : ' group'}</span>
-      ${timerButton()}
-      <button class="btn ghost" style="min-height:40px;padding:0 4px;white-space:nowrap" data-act="go" data-view="tee">Group &amp; BBM ›</button></div>
+    <div class="row" style="justify-content:space-between;margin:-4px 0 6px">
+      ${g.submitted ? `<span class="small" style="white-space:nowrap">${esc(g.time)} group</span>` : `<button class="chip" style="white-space:nowrap" data-act="go" data-view="tee" aria-label="Back to the group screen: change who's playing">‹ Edit group</button>`}
+      ${timerButton()}</div>
     <div class="stack">${rows}</div>
     <p class="small" style="text-align:center;margin:8px 0 14px">${bolts(1)} = gets a shot here. Grey = not entered yet (shows par). − at 1 = pick-up for anyone; Pick up (top) = your own.</p>
     <div class="dots" style="margin-bottom:6px">${dots}</div>
