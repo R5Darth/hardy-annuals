@@ -63,6 +63,8 @@ nav.tabs a.tablink{flex:1;min-height:56px;font-size:14px;font-weight:600;color:v
 .btn.big{min-height:58px;font-size:18px;border-radius:14px;width:100%}
 .btn:disabled{background:#c9cfc9;border-color:#c9cfc9;color:#4d5a52;cursor:default}
 .chip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:#fff;font-size:15px}
+.btn3d{width:100%;min-height:52px;border-radius:12px;font-size:16px;font-weight:700;background:linear-gradient(#f7d250,#e8b51c);border:1px solid #b88a0c;color:var(--ink);box-shadow:0 4px 0 #a87c08,0 6px 10px rgba(0,0,0,.2);text-shadow:0 1px 0 rgba(255,255,255,.4);transition:transform .06s,box-shadow .06s}
+.btn3d:active{transform:translateY(4px);box-shadow:0 0 0 #a87c08,0 2px 4px rgba(0,0,0,.2)}
 .me{border:2px solid var(--gorse)!important}
 .bbm{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:11px;
   letter-spacing:.03em;background:var(--gorse);color:var(--ink);border-radius:5px;padding:1px 5px;margin-left:6px;vertical-align:2px;line-height:1.3}
@@ -621,8 +623,8 @@ function cardView(s) {
   const range = hs => hs.length > 3 && hs[hs.length - 1] - hs[0] === hs.length - 1 ? hs[0] + '–' + hs[hs.length - 1] : hs.join(', ');
   const gapHtml = gaps.map(([ph, hs]) => ph === D.me
     ? `<div class="note warn"><b>Your phone</b> hasn’t got every score yet (hole ${range(hs)}).</div>`
-    : `<div class="note info row" style="flex-wrap:wrap"><div class="grow"><b>Waiting for ${sn(ph)}’s phone</b><div class="small">hole ${range(hs)}</div></div>
-       <button class="chip" data-act="skip-ask" data-id="${esc(ph)}">Phone’s dead</button></div>`).join('');
+    : `<div class="note info stack"><div><b>Waiting for ${sn(ph)}’s phone</b><div class="small">hole ${range(hs)} · dead or not being used?</div></div>
+       <button class="btn3d" data-act="skip-ask" data-id="${esc(ph)}">Carry on without ${esc(P(ph).name.split(' ')[0])}’s phone ›</button></div>`).join('');
   const skippedHtml = (g.skipped || []).length && !g.submitted ? `<p class="small">Not waiting for: ${(g.skipped || []).map(id => sn(id) + '’s phone').join(', ')}.</p>` : '';
   const totals = ids.map(id => `<span><span class="muted">${sn(id)}</span> <b class="cond" style="font-size:22px">${pointsFor(s, id, 1, 18).pts}</b></span>`).join('');
   return `${clashHtml || gapHtml ? `<div class="stack" style="margin-bottom:12px">${clashHtml}${gapHtml}</div>` : ''}${skippedHtml}${puHtml}
