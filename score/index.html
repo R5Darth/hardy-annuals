@@ -113,6 +113,9 @@ table.sc tr.tot td{font-weight:700;border-bottom:0}
 /* sheet */
 .veil{position:fixed;inset:0;background:rgba(10,25,18,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--paper);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:85dvh;overflow:auto}
+.fixgrid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin-top:4px}
+.fixh{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0;border:1px solid var(--rule);border-radius:10px;background:var(--paper);font:inherit;color:var(--ink);min-height:62px}
+.fixh b{font-size:20px;line-height:22px}.fixh .small{font-size:10px;line-height:12px}
 .sheet h2{margin:0 0 6px;font-family:"Barlow Condensed",sans-serif;font-size:28px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;z-index:30;font-size:15px;max-width:90%}
 .whogrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -178,12 +181,14 @@ function state() {
   return STATE;
 }
 const P = id => (D.round.players || []).find(p => p.id === id) || (D.round.league || []).find(p => p.id === id) || { id, name: id };
-const entered = id => (D.round.players || []).some(p => p.id === id);
+const entered = id => (D.round.players || []).some(p => p.id === id) || ((state() || {}).late || []).indexOf(id) >= 0;   // or a late entry added on the day
 const known = id => entered(id) || (D.round.league || []).some(p => p.id === id);
 const today = () => new Date().toLocaleDateString('en-CA');            // YYYY-MM-DD, phone's own time zone
 const roundDay = () => D.round && today() >= D.round.date;
 const STATS_URL = 'https://r5darth.github.io/hardy-annuals/';
 const isAdmin = () => D.me && (D.round.admins || []).indexOf(D.me) >= 0;
+const offNow = () => !!(D.round && (D.round.cancelled || D.round.closed));   // no scoring: cancelled, or results out (9 Dec)
+const practice = () => !!(D.round && D.round.practice);
 function myGroup(s) { s = s || state(); return s.groups.find(g => g.players.indexOf(D.me) >= 0) || null; }
 function teeOf(pid) { const p = P(pid); return D.round.tees[p.tee || D.round.tee]; }
 function phOf(pid) { const p = P(pid); return typeof p.ph === 'number' ? p.ph : 0; }
@@ -313,7 +318,7 @@ function render() {
       D.seenConfirm = D.roundId + ':' + g.key; if (v === 'tee' || v === 'home') { v = 'hole'; D.view = 'hole'; } save();
     }
   }
-  if (!D.me || !entered(D.me) || !roundDay()) { if (v !== 'home' && v !== 'board' && !(v === 'admin' && isAdmin())) v = 'home'; }
+  if (!D.me || !entered(D.me) || !roundDay() || offNow()) { if (v !== 'home' && v !== 'board' && !(v === 'admin' && isAdmin())) v = 'home'; }
   if (v === 'admin' && !isAdmin()) v = 'home';
   if (document.activeElement && document.activeElement.id === 'pin') return;   // don't wipe a PIN being typed
   tabs.hidden = false; tabs.innerHTML = navHtml(v, s);
@@ -359,7 +364,7 @@ function navHtml(v, s) {
   const b = (id, view, label) => `<button data-act="go" data-view="${view}" ${v === view || (id === 'score' && (v === 'hole' || v === 'tee' || v === 'home')) ? 'aria-current="page"' : ''}>${ic[id]}${label}</button>`;
   const link = (id, hash, label) => `<a class="tablink" href="${STATS_URL}${hash}" target="_blank" rel="noopener">${ic[id]}${label}</a>`;
   const adminTab = () => { const on = v === 'admin'; return isAdmin() ? `<button data-act="go" data-view="admin" ${on ? 'aria-current="page"' : ''}>${NAV_ICONS.admin[on ? 1 : 0]}Admin</button>` : ''; };
-  if (!D.me || !entered(D.me) || !roundDay())      // between rounds (or not playing): landing page, last results, stats
+  if (!D.me || !entered(D.me) || !roundDay() || offNow())      // between rounds (or not playing): landing page, last results, stats
     return b('score', 'home', 'Round') + (roundDay() ? b('board', 'board', 'Board') : link('results', '#rounds', 'Results')) + link('stats', '', 'Stats') + adminTab();
   // On the day: Score / Card / Board (+ Results for admins) with Craig's icons. No Stats link here: it left
   // the app mid-round (Craig, 8 Dec).
@@ -396,6 +401,12 @@ const money = v => '£' + (v % 1 ? v.toFixed(2) : v);
 /* ---------------------------------------------------------------- home: between rounds and before teeing off */
 function homeView(s) {
   const r = D.round, stake = r.bbmStake || 5, me = D.me;
+  const shortT = String(r.title || '').replace(/^Hardy Annuals\s*·\s*/i, '').replace(/^R(\d+)$/, 'Round $1');
+  if (r.cancelled || r.closed) return `<div class="hero"><div class="small" style="color:var(--onpine2)">${esc(longDate(r.date))}</div>
+      <div class="cond" style="font-size:34px;font-weight:800;line-height:1">${esc(shortT)} ${r.cancelled ? 'is cancelled' : 'is closed'}</div>
+      <div style="margin-top:4px">${r.cancelled ? 'No golf this week. The next round appears here once it’s set up.' : 'The results are out. The next round appears here once it’s set up.'}</div></div>
+    ${installCard()}
+    <p style="margin-top:14px"><a class="chip" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${STATS_URL}" target="_blank" rel="noopener">Last results and season stats ›</a></p>`;
   const g = me ? myGroup(s) : null;
   const drawOut = s.groups.some(x => x.players.length);
   const onTheDay = roundDay();
@@ -442,7 +453,8 @@ function homeView(s) {
   if (bbmOnly.length) list += `<div class="sect" style="font-size:17px;margin:12px 0 4px">In the BBM, not entered yet</div><div class="whogrid">${bbmOnly.map(tile).join('')}</div>`;
   return `<div class="hero"><div class="small" style="color:var(--onpine2)">${onTheDay ? 'Today' : 'Next round'}</div>
       <div class="cond" style="font-size:34px;font-weight:800;line-height:1">${esc(longDate(r.date))}</div>
-      <div style="margin-top:4px">${esc(r.tee || '')}${r.tee ? ' · ' : ''}${drawOut ? 'Draw is out' : 'Draw not out yet'}</div></div>
+      <div style="margin-top:4px">${esc(r.tee || '')}${r.tee ? ' · ' : ''}${drawOut ? 'Draw is out' : 'Draw not out yet'}</div>
+      ${practice() ? '<div style="margin-top:8px;font-weight:700;color:var(--gorse)">Practice round – nothing counts</div>' : ''}</div>
     ${installCard()}${you}${bbm}${list}
     <p class="small">From the club system, updated every couple of hours.</p>
     <p style="margin-top:14px"><a class="chip" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${STATS_URL}" target="_blank" rel="noopener">Last results and season stats ›</a></p>`;
@@ -464,7 +476,7 @@ function teeView(s) {
   }
   const removed = s.noShows.filter(id => (D.round.groups.find(x => x.key === g.key) || { players: [] }).players.indexOf(id) >= 0);
   const rows = g.players.map(id => `<div class="prow ${id === D.me ? 'me' : ''}"><div class="grow"><div class="name">${nm(id)}${id === D.me ? ' (you)' : ''}${badge(s, id)}</div>
-      <div class="small">PH ${phOf(id)}</div></div>
+      <div class="small">PH ${phOf(id)}${(s.late || []).indexOf(id) >= 0 ? ' · late entry' : ''}</div></div>
       ${g.submitted ? '' : `<button class="chip" data-act="remove" data-id="${esc(id)}">Remove</button>`}</div>`).join('');
   const gone = removed.map(id => `<div class="prow out" style="border-style:dashed"><div class="grow"><div class="name strike">${nm(id)}</div><div class="small">Not here</div></div>
       <button class="btn ghost" data-act="undo-remove" data-id="${esc(id)}">Undo</button></div>`).join('');
@@ -570,6 +582,7 @@ function cardView(s) {
   const pus = [];
   for (let h = 1; h <= 18; h++) ids.forEach(id => { if (pickedUp(s, id, h)) pus.push(`${id === D.me ? 'You' : sn(id)} picked up on ${h}`); });
   (s.searches || []).filter(x => ids.indexOf(x.player) >= 0).forEach(x => pus.push(`Ball search on ${x.hole}: ${x.player === D.me ? 'yours' : shortName(x.player)} (${x.ended ? mins(x.secs * 1000) : Date.now() - x.start < SEARCH_MS ? 'still looking' : '3:00'})`));
+  (s.fixes || []).filter(f => ids.indexOf(f.player) >= 0).forEach(f => pus.push(`Hole ${f.hole} corrected for ${f.player === D.me ? 'you' : sn(f.player)} by ${f.by === D.me ? 'you' : sn(f.by)}: ${f.from == null ? '–' : f.from === 0 ? 'P/U' : f.from} → ${f.to === 0 ? 'P/U' : f.to}`));
   const puHtml = pus.length ? `<div class="note info" style="margin-bottom:12px">${pus.map(esc).join('<br>')}</div>` : '';
   const problems = g.problems || [];
   const missing = problems.filter(p => /no score/.test(p));
@@ -645,6 +658,22 @@ function adminView(s) {
     <button class="btn" style="margin-top:8px;width:100%" data-act="draw-ask">Publish draw again</button>`;
   else draw = `<p class="small" style="margin:0 0 8px">Tee times in the club system are only provisional until the draw’s done. Players see them once you publish.</p>
     <button class="btn big primary" data-act="draw-ask">Publish draw</button>`;
+  // 0. Which comp is live (9 Dec): next scheduled comp / practice round / cancelled
+  const lastLive = (s.lives || []).slice(-1)[0];
+  const asked = lastLive && lastLive.ts > Number(r.version || 0) * 1000;
+  const lb = (mode, label, cls) => `<button class="btn ${cls || ''}" style="flex:1" data-act="live-ask" data-mode="${mode}">${label}</button>`;
+  let live;
+  if (asked) live = `<div class="note info"><b>Asked the PC: ${esc({ next: 'next scheduled comp', practice: 'practice round', cancel: 'comp cancelled', uncancel: 'put it back' }[lastLive.mode])}</b> (${esc(when(lastLive.ts))}).<div class="small">Every phone switches within a minute while the PC’s awake${Date.now() - lastLive.ts > 180000 ? '. Still waiting: the PC may be asleep' : ''}.</div></div>`;
+  else if (r.practice) live = `<div class="note info"><b>Practice round</b> on everyone’s phone. Nothing counts and nothing goes to the club.</div><div class="row" style="margin-top:8px">${lb('next', 'End practice', 'primary')}</div>`;
+  else if (r.cancelled) live = `<div class="note warn"><b>${esc(short)} is cancelled.</b></div><div class="row" style="margin-top:8px;flex-wrap:wrap">${lb('uncancel', 'Put it back')}${lb('next', 'Next scheduled comp', 'primary')}</div>`;
+  else if (r.closed) live = `<div class="note ok"><b>${esc(short)} is closed</b> – the results are out.</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${lb('next', 'Next scheduled comp', 'primary')}${lb('practice', 'Practice round')}</div>`;
+  else live = `<div class="note ok"><b>${esc(short)} is live</b> on everyone’s phone.</div><div class="row" style="margin-top:8px;flex-wrap:wrap">${lb('practice', 'Practice round')}${lb('cancel', 'Comp cancelled')}</div>`;
+  // Card corrections (9 Dec): submitted cards only, this round only
+  const subd = s.groups.filter(g => g.submitted && g.players.length);
+  const fixes = s.fixes || [];
+  const cards = r.cancelled ? '' : subd.length ? subd.map(g => `<div class="small" style="margin:8px 0 4px;font-weight:600">${esc(g.time)}</div>
+      <div class="stack" style="gap:6px">${g.players.map(id => `<button class="btn" style="display:flex;justify-content:space-between;text-align:left" data-act="fix-card" data-id="${esc(id)}"><span>${nm(id)}${fixes.some(f => f.player === id) ? ' <span class="small">· corrected</span>' : ''}</span><b>${pointsFor(s, id, 1, 18).pts} pts</b></button>`).join('')}</div>`).join('')
+    : '<p class="small" style="margin:0">Cards show here once a group has submitted.</p>';
   // 2. Close the round (this round, or an earlier one picked below)
   const out = s.groups.filter(g => g.players.length && !g.submitted);
   const mine = pc.requestId && (!req || pc.requestId === req);
@@ -654,6 +683,12 @@ function adminView(s) {
   else if (mine && pc.stage === 'sent') close = `<div class="note ok"><b>${about}${pc.trial ? 'Trial sent' : 'Results sent'}.</b> ${esc(pc.message || '')}</div>`;
   else if (mine && pc.stage === 'error') close = `<div class="note warn"><b>${about}The PC hit a problem.</b> ${esc(pc.message || '')}</div><button class="btn big primary" data-act="results" data-mode="preview" data-target="${esc(pc.target || '')}" style="margin-top:12px">Try again</button>`;
   else if (req) close = `<div class="note info">Asked the PC${pc.stage === 'working' && mine ? ' – it’s working on it' : ''}… ${mine ? esc(pc.message || '') : ''}<div class="small">It picks this up within a minute while it’s awake.</div></div>`;
+  else if (r.practice) close = `<div class="note info">Practice round: no results. In a real round this is where you get the preview and send the results.</div>
+      <button class="btn big primary" style="margin-top:12px" disabled>Get the results preview</button>`;
+  else if (r.closed) { const since = fixes.filter(f => f.ts > ((r.closed || {}).at || 0));
+    close = since.length ? `<div class="note warn"><b>${since.length} correction${since.length > 1 ? 's' : ''} since the results went.</b> <span class="small">Get the preview, then Send for a CORRECTED email (it lists the corrections).</span></div>
+      <button class="btn big primary" style="margin-top:12px" data-act="results" data-mode="preview">Get the corrected preview</button>`
+      : `<p class="small" style="margin:0">Results sent. To correct a card, use Correct a card below; then you can send a corrected email.</p>`; }
   else if (r.appResults === false) close = `<div class="note info">This week the results go out the usual way, from the club system.</div>`;
   else if (!s.playing.length) close = `<p class="small" style="margin:0">Nobody’s on the course yet.</p>`;
   else if (!s.allIn) close = `<div class="note warn"><b>Waiting on ${out.length} group${out.length === 1 ? '' : 's'}.</b><br>${out.map(g => `${esc(g.time)}: ${g.players.map(nm).join(', ')}`).join('<br>')}</div>`;
@@ -670,8 +705,10 @@ function adminView(s) {
       <button class="btn ghost" style="min-height:36px;padding:0;font-size:14px" data-act="pin-forget">Lock</button></div>
     <div class="hero" style="margin-bottom:12px"><div class="cond" style="font-size:28px;font-weight:800;line-height:1">${esc(short || 'This round')}</div>
       <div class="small" style="color:var(--onpine2)">${esc(longDate(r.date))}${r.tee ? ' · ' + esc(r.tee) : ''}</div></div>
-    <div class="sect">Draw</div>${draw}
-    <div class="sect">Close the round</div>${close}
+    <div class="sect" style="margin-top:4px">Live comp</div>${live}
+    ${r.practice || r.cancelled || r.closed ? '' : `<div class="sect">Draw</div>${draw}`}
+    ${r.cancelled ? '' : `<div class="sect">Close the round</div>${close}`}
+    ${r.cancelled ? '' : `<div class="sect">Correct a card</div><p class="small" style="margin:0 0 4px">At a player’s request. Corrections go in the results email.</p>${cards}`}
     <div class="sect">Rounds still open</div><div class="stack">${openHtml}</div>
     <p class="small" style="margin-top:16px">Requests go to the PC, which needs to be awake. Admin needs the PIN once on each phone.</p>`;
 }
@@ -706,6 +743,7 @@ function previewHtml(p, target) {
       <div><div class="small" style="font-weight:600;text-transform:uppercase">Twos</div>${esc(p.twos || 'None')}</div>
       <div><div class="small" style="font-weight:600;text-transform:uppercase">BBM</div>${esc(p.bbm || 'Nobody in')}</div></div>
     ${p.notes ? `<p class="small">${esc(p.notes)}</p>` : ''}
+    ${(p.corrections || []).length ? `<div class="note warn"><b>Card corrections${p.afterSend ? ' since the last email' : ''}</b><div class="small" style="color:var(--ink)">${p.corrections.map(esc).join('<br>')}</div>${(p.prizeChanges || []).length ? `<div style="margin-top:6px"><b>${p.prizeChanges.map(esc).join('<br>')}</b></div>` : ''}</div>` : ''}
     <button class="btn big red" data-act="send-ask" data-target="${tg}">Send results to everyone</button>
     <div class="row"><button class="btn" style="flex:1;color:var(--pine);border-color:var(--pine)" data-act="results" data-mode="trial" data-target="${tg}">Trial to Craig &amp; Gordon</button>
     ${target ? '' : '<button class="btn" style="flex:1" data-act="go" data-view="card">Fix a card first</button>'}</div></div>`;
@@ -735,10 +773,62 @@ const sheets = {
   },
   add: s => {
     const g = myGroup(s);
+    const others = s.groups.filter(x => x.key !== g.key && !x.submitted);
+    const started = id => { const c = s.cards[id] || {}; return Object.keys(c.copies || {}).some(h => Object.keys(c.copies[h]).length) || Object.keys(c.settled || {}).length > 0; };
     const free = D.round.players.filter(p => s.playing.indexOf(p.id) < 0);
-    return sheet(`<h2>Add a player</h2><p class="muted">Only players entered for today are listed.</p>
-      <div class="stack">${free.map(p => `<button class="btn" style="text-align:left" data-act="add" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('') || '<p>Everyone entered is already in a group.</p>'}
-      <button class="btn ghost" data-act="close">Cancel</button></div>`);
+    const lateFree = (D.round.league || []).filter(p => s.playing.indexOf(p.id) < 0).sort((a, b) => a.name.localeCompare(b.name));
+    const moveRows = others.map(x => x.players.map(id => started(id)
+      ? `<div class="prow out"><div class="grow"><div class="name">${nm(id)}</div><div class="small">Already scoring with the ${esc(x.time)} group</div></div></div>`
+      : `<button class="btn" style="text-align:left;display:flex;justify-content:space-between;gap:8px" data-act="move-here" data-id="${esc(id)}" data-from="${esc(x.time)}"><span>${nm(id)}</span><span class="small">from ${esc(x.time)}</span></button>`).join('')).join('');
+    const lateList = ui.lateOpen
+      ? `<div class="sect">Late entry · not entered yet</div>
+         <p class="small" style="margin:0 0 8px">They still have to enter in the Scottish Golf app (or an admin enters them in the club system) before the results can go.</p>
+         <div class="stack">${lateFree.map(p => `<button class="btn" style="text-align:left" data-act="late-ask" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('') || '<p>Every league player is already in a group.</p>'}</div>`
+      : `<button class="btn dashed" style="margin-top:14px;width:100%" data-act="late-open">Late entry (not entered) ›</button>`;
+    return sheet(`<h2>Add a player</h2>
+      <div class="sect" style="margin-top:4px">Entered, no group yet</div>
+      <div class="stack">${free.map(p => `<button class="btn" style="text-align:left" data-act="add" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('') || '<p class="small">Everyone entered is already in a group.</p>'}</div>
+      ${moveRows ? `<div class="sect">Move from another group</div><div class="stack">${moveRows}</div>` : ''}
+      ${lateList}
+      <div class="stack" style="margin-top:14px"><button class="btn ghost" data-act="close">Cancel</button></div>`);
+  },
+  live: s => {
+    const short = String(D.round.title || '').replace(/^Hardy Annuals\s*·\s*/i, '').replace(/^R(\d+)$/, 'Round $1');
+    const t = {
+      next: ['Put the next scheduled comp live?', D.round.practice ? 'The practice round ends on every phone and the next Hardy Annuals round comes back, with its entries and BBM as they were.' : 'Every phone moves on to the next Hardy Annuals round in the club calendar.', 'Yes, go live'],
+      practice: ['Start a practice round?', 'Every phone switches to a practice round: league players in made-up groups, a few left out to try Late entry. Nothing counts and nothing goes to the club. ' + (D.round.practice ? '' : esc(short) + ' comes back, as it was, when you press End practice.'), 'Yes, start practice'],
+      cancel: ['Cancel ' + esc(short) + '?', 'Every phone shows it’s cancelled. No scoring, no BBM, no results. You can put it back if it’s a mistake.', 'Yes, it’s cancelled'],
+      uncancel: ['Put ' + esc(short) + ' back?', 'It’s live again on every phone, as it was.', 'Yes, put it back'],
+    }[ui.liveMode];
+    return sheet(`<h2>${t[0]}</h2><p class="muted">${t[1]}</p>
+      <div class="stack"><button class="btn big ${ui.liveMode === 'cancel' ? 'red' : 'primary'}" data-act="live" data-mode="${esc(ui.liveMode)}">${t[2]}</button><button class="btn big ghost" data-act="close">Not now</button></div>`);
+  },
+  fixcard: s => {
+    const id = ui.fixId, t = teeOf(id), c = s.cards[id] || { holes: [] };
+    const cell = h => { const v = c.holes[h - 1], sh = shots(id, h);
+      return `<button class="fixh" data-act="fix-hole" data-h="${h}"><span class="small">${h}</span><b>${v == null ? '·' : v === 0 ? 'P' : v}</b><span class="small">${v == null ? '' : HA.points(v, t.pars[h - 1], sh) + ' pts'}</span></button>`; };
+    const row = from => `<div class="fixgrid">${Array.from({ length: 9 }, (_, i) => cell(from + i)).join('')}</div>`;
+    return sheet(`<h2>${nm(id)}</h2><p class="muted" style="margin:0 0 8px">${pointsFor(s, id, 1, 18).pts} pts · PH ${phOf(id)}. Tap the hole to correct.</p>
+      <div class="small" style="font-weight:600">Out</div>${row(1)}<div class="small" style="font-weight:600;margin-top:8px">In</div>${row(10)}
+      <div class="stack" style="margin-top:14px"><button class="btn ghost" data-act="close">Done</button></div>`);
+  },
+  fixhole: s => {
+    const id = ui.fixId, h = ui.fixHole, t = teeOf(id), par = t.pars[h - 1], sh = shots(id, h);
+    const was = (s.cards[id] || { holes: [] }).holes[h - 1], v = ui.fixVal;
+    return sheet(`<h2>${esc(P(id).name.split(' ')[0])} · hole ${h}</h2><p class="muted" style="margin:0 0 10px">Par ${par}${sh ? ' · ' + (sh > 0 ? sh + ' shot' + (sh > 1 ? 's' : '') : 'gives a shot') : ''}. On the card: ${was == null ? 'nothing' : was === 0 ? 'pick-up' : was}.</p>
+      <div class="row" style="justify-content:center;gap:18px;margin:6px 0 4px">
+        <button class="step minus" style="width:64px;height:64px;font-size:30px" data-act="fix-step" data-d="-1" ${v === 0 ? 'disabled' : ''} aria-label="One fewer">−</button>
+        <div class="cond" style="font-size:56px;font-weight:800;min-width:90px;text-align:center">${v === 0 ? 'P/U' : v}</div>
+        <button class="step plus" style="width:64px;height:64px;font-size:30px" data-act="fix-step" data-d="1" aria-label="One more">+</button></div>
+      <p style="text-align:center;margin:0 0 12px" class="small">${HA.points(v, par, sh)} pts${v === 0 ? '' : ' · − at 1 = pick-up'}</p>
+      <div class="stack"><button class="btn big primary" data-act="fix-save" ${v === was ? 'disabled' : ''}>Save</button>
+        <button class="btn big ghost" data-act="fix-back">Back</button></div>`);
+  },
+  late: s => {
+    const p = P(ui.lateId);
+    return sheet(`<h2>Add ${esc(p.name)} as a late entry?</h2>
+      <p class="muted">${esc(p.name.split(' ')[0])} isn’t entered yet. They play off PH ${phOf(p.id)} and are scored like everyone else, but they must enter in the Scottish Golf app (or an admin enters them in the club system) before the results can go.</p>
+      <div class="stack"><button class="btn big primary" data-act="late">Yes, add to our group</button><button class="btn big ghost" data-act="add-sheet">Back</button></div>`);
   },
   skip: s => sheet(`<h2>Carry on without ${esc(P(ui.skipId).name.split(' ')[0])}’s phone?</h2>
       <p class="muted">Only if it’s dead or not being used. Your group’s cards will be checked against the other phones only.</p>
@@ -863,7 +953,11 @@ document.addEventListener('click', ev => {
     case 'join': add('move', { player: D.me, group: el.dataset.g }); break;
     case 'remove': add('move', { player: el.dataset.id, group: null }); toast(P(el.dataset.id).name + ' removed'); break;
     case 'undo-remove': add('move', { player: el.dataset.id, group: myGroup(s).key }); break;
-    case 'add-sheet': openSheet('add'); break;
+    case 'add-sheet': ui.lateOpen = false; openSheet('add'); break;
+    case 'late-open': ui.lateOpen = true; render(); break;
+    case 'late-ask': ui.lateId = el.dataset.id; openSheet('late'); break;
+    case 'late': ui.sheet = null; add('move', { player: ui.lateId, group: myGroup(s).key }); toast(P(ui.lateId).name + ' added as a late entry'); break;
+    case 'move-here': ui.sheet = null; add('move', { player: el.dataset.id, group: myGroup(s).key }); toast(P(el.dataset.id).name + ' moved from the ' + el.dataset.from + ' group'); break;
     case 'add': ui.sheet = null; add('move', { player: el.dataset.id, group: myGroup(s).key }); break;
     case 'confirm': add('confirm', { group: myGroup(s).key }); D.hole = 1; go('hole'); break;
     case 'bbm-ask': openSheet('bbm'); break;
@@ -904,6 +998,15 @@ document.addEventListener('click', ev => {
       const e = addAdmin('results', f); ui.waitingFor = e.id; D.view = 'admin'; render(); scrollTo(0, 0); break; }
     case 'send-ask': ui.sendTarget = el.dataset.target || ''; openSheet('send'); break;
     case 'draw-ask': openSheet('draw'); break;
+    case 'live-ask': ui.liveMode = el.dataset.mode; openSheet('live'); break;
+    case 'live': ui.sheet = null; addAdmin('live', { mode: el.dataset.mode }); toast('Asked the PC'); break;
+    case 'fix-card': ui.fixId = el.dataset.id; openSheet('fixcard'); break;
+    case 'fix-hole': { ui.fixHole = Number(el.dataset.h); const was = (s.cards[ui.fixId] || { holes: [] }).holes[ui.fixHole - 1];
+      ui.fixVal = was == null ? teeOf(ui.fixId).pars[ui.fixHole - 1] : was; openSheet('fixhole'); break; }
+    case 'fix-step': { const d = Number(el.dataset.d), v = ui.fixVal;
+      ui.fixVal = v === 0 ? (d > 0 ? 1 : 0) : Math.min(15, v + d); if (ui.fixVal < 1 && v !== 0) ui.fixVal = 0; render(); break; }
+    case 'fix-back': openSheet('fixcard'); break;
+    case 'fix-save': addAdmin('fix', { player: ui.fixId, hole: ui.fixHole, strokes: ui.fixVal }); toast('Hole ' + ui.fixHole + ' corrected'); openSheet('fixcard'); break;
     case 'install': install(); break;
     case 'draw': ui.sheet = null; addAdmin('draw', {}); toast('Asked the PC to publish the draw'); break;
     case 'pin-check': pinCheck(); break;
