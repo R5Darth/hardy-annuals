@@ -419,7 +419,7 @@ function homeView(s) {
       ? `<button class="btn big primary" style="margin:0 0 12px" data-act="go" data-view="tee">${g.confirmed ? 'Back to scoring ›' : 'Go to the tee ›'}</button>`
       : `<button class="btn big primary" style="margin:0 0 12px" data-act="go" data-view="tee">Pick your group ›</button>`;
   } else if (me) {
-    you = `<div class="note warn" style="margin:12px 0"><b>You’re not entered yet.</b><div class="small" style="color:var(--ink)">Enter in the Scottish Golf app. You’ll show up here within a couple of hours.</div></div>`;
+    you = `<div class="note warn" style="margin:12px 0"><b>You’re not entered yet.</b><div class="small" style="color:var(--ink)">Enter in the Scottish Golf app. ${onTheDay ? 'Then your group can add you on the tee: + Add a player › Someone not on the list.' : 'You’ll show up here within a couple of hours.'}</div></div>`;
   }
   // Big Boy Money
   const n = s.bbm.length, pot = n * stake, mineIn = me && s.bbm.indexOf(me) >= 0, closed = g && g.confirmed;
@@ -781,10 +781,10 @@ const sheets = {
       ? `<div class="prow out"><div class="grow"><div class="name">${nm(id)}</div><div class="small">Already scoring with the ${esc(x.time)} group</div></div></div>`
       : `<button class="btn" style="text-align:left;display:flex;justify-content:space-between;gap:8px" data-act="move-here" data-id="${esc(id)}" data-from="${esc(x.time)}"><span>${nm(id)}</span><span class="small">from ${esc(x.time)}</span></button>`).join('')).join('');
     const lateList = ui.lateOpen
-      ? `<div class="sect">Late entry · not entered yet</div>
-         <p class="small" style="margin:0 0 8px">They still have to enter in the Scottish Golf app (or an admin enters them in the club system) before the results can go.</p>
+      ? `<div class="sect">Not in the draw yet</div>
+         <p class="small" style="margin:0 0 8px">League players who aren’t in a group. They must have entered in the Scottish Golf app.</p>
          <div class="stack">${lateFree.map(p => `<button class="btn" style="text-align:left" data-act="late-ask" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('') || '<p>Every league player is already in a group.</p>'}</div>`
-      : `<button class="btn dashed" style="margin-top:14px;width:100%" data-act="late-open">Late entry (not entered) ›</button>`;
+      : `<button class="btn dashed" style="margin-top:14px;width:100%" data-act="late-open">Someone not on the list ›</button>`;
     return sheet(`<h2>Add a player</h2>
       <div class="sect" style="margin-top:4px">Entered, no group yet</div>
       <div class="stack">${free.map(p => `<button class="btn" style="text-align:left" data-act="add" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('') || '<p class="small">Everyone entered is already in a group.</p>'}</div>
@@ -826,9 +826,10 @@ const sheets = {
   },
   late: s => {
     const p = P(ui.lateId);
-    return sheet(`<h2>Add ${esc(p.name)} as a late entry?</h2>
-      <p class="muted">${esc(p.name.split(' ')[0])} isn’t entered yet. They play off PH ${phOf(p.id)} and are scored like everyone else, but they must enter in the Scottish Golf app (or an admin enters them in the club system) before the results can go.</p>
-      <div class="stack"><button class="btn big primary" data-act="late">Yes, add to our group</button><button class="btn big ghost" data-act="add-sheet">Back</button></div>`);
+    const first = esc(p.name.split(' ')[0]);
+    return sheet(`<h2>Add ${first} to our group?</h2>
+      <p class="muted">Make sure ${first}’s entered in the Scottish Golf app. ${first} plays off PH ${phOf(p.id)} and is scored like everyone else.</p>
+      <div class="stack"><button class="btn big primary" data-act="late">Yes, add ${first}</button><button class="btn big ghost" data-act="add-sheet">Back</button></div>`);
   },
   skip: s => sheet(`<h2>Carry on without ${esc(P(ui.skipId).name.split(' ')[0])}’s phone?</h2>
       <p class="muted">Only if it’s dead or not being used. Your group’s cards will be checked against the other phones only.</p>
