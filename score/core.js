@@ -8,7 +8,7 @@
  *   id    unique per event (the phone makes it) – sending the same event twice is harmless
  *   ts    phone clock, ms – orders a player's own changes
  *   by    player id of the phone's owner
- *   type  score | settle | pickup | move | confirm | bbm | skip | submit | unsubmit | results | draw |
+ *   type  score | settle | pickup | move | confirm | bbm | skip | submit | unsubmit | results | draw | live | fix |
  *         search | searchend
  *
  *   score    {player, hole (1-18), strokes}  strokes: whole number, 0 = picked up, null = clear
@@ -20,6 +20,7 @@
  *                                            0 on every phone, beats every copy and settle. Only the
  *                                            player's own score event (their + / −) undoes it.
  *   move     {player, group}                 group key, or null = not playing (no-show)
+ *            (a league player not entered yet can be moved into a group: a late entry)
  *   confirm  {group}                         the group's line-up is confirmed on the tee
  *   bbm      {player, in: true|false}        enter / withdraw from Big Boy Money
  *   skip     {group, player}                 that player's phone is dead / not being used: the group
@@ -81,8 +82,10 @@ var HA = (function () {
     var copies = {};      // copies[player][hole][by] = {v, ts}
     var settled = {};     // settled[player][hole] = {v, ts, by}
     var noShows = {};
+    var late = {};        // late[player] = {by, ts}: added on the day without being entered
     var ignored = [];
     var requests = [];
+    var lives = [], fixes = [];
     var draws = [];
     var searchStarts = [], searchEnds = {};
 
@@ -90,6 +93,14 @@ var HA = (function () {
       var g;
       switch (e.type) {
         case 'move':
+          // Late entry (9 Dec): a league player who hasn't entered yet can be added to a group on the
+          // day. From then on they're a player like any other (they must be entered in the club
+          // competition before the results can go - the PC checks).
+          if (!players[e.player] && league[e.player] && e.group && groups[e.group]) {
+            if (groups[e.group].submitted) { ignored.push([e.id, 'group already submitted']); return; }
+            players[e.player] = league[e.player];
+            late[e.player] = { by: e.by, ts: e.ts };
+          }
           if (!players[e.player]) { ignored.push([e.id, 'unknown player']); return; }
           g = groupOf(e.player);
           if (g && g.submitted) { ignored.push([e.id, 'group already submitted']); return; }
@@ -196,6 +207,29 @@ var HA = (function () {
           draws.push({ id: e.id, by: e.by, ts: e.ts });
           return;
 
+        case 'live':
+          // Admin tab (9 Dec): which comp the phones show - the next scheduled comp, a practice round,
+          // or this comp cancelled. The PC acts on it.
+          if (!isAdmin(round, e.by)) { ignored.push([e.id, 'admins only']); return; }
+          if (['next', 'practice', 'cancel', 'uncancel'].indexOf(e.mode) < 0) { ignored.push([e.id, 'bad live']); return; }
+          lives.push({ id: e.id, by: e.by, ts: e.ts, mode: e.mode });
+          return;
+
+        case 'fix':
+          // An admin corrects a hole on a submitted card, at the player's request (9 Dec). Beats
+          // everything (pick-ups, the own-score rule); listed in the results email.
+          if (!isAdmin(round, e.by)) { ignored.push([e.id, 'admins only']); return; }
+          if (!players[e.player] || !(Number.isInteger(e.hole) && e.hole >= 1 && e.hole <= 18) || !(Number.isInteger(e.strokes) && e.strokes >= 0 && e.strokes <= 15)) { ignored.push([e.id, 'bad fix']); return; }
+          g = groupOf(e.player);
+          if (!g || !g.submitted) { ignored.push([e.id, 'only a submitted card can be corrected']); return; }
+          var before = holeValues(e.player, e.hole, copies, settled).vals;
+          copies[e.player] = copies[e.player] || {};
+          copies[e.player][e.hole] = {};
+          settled[e.player] = settled[e.player] || {};
+          settled[e.player][e.hole] = { v: e.strokes, ts: e.ts, by: e.by, fix: true };
+          fixes.push({ id: e.id, player: e.player, hole: e.hole, from: before.length === 1 ? before[0] : null, to: e.strokes, by: e.by, ts: e.ts });
+          return;
+
         case 'search':
           if (!players[e.player] || !players[e.by] || !(typeof e.hole === 'number' && e.hole >= 1 && e.hole <= 18) || !e.sid) { ignored.push([e.id, 'bad search']); return; }
           searchStarts.push({ sid: e.sid, player: e.player, hole: e.hole, ts: e.ts, by: e.by });
@@ -264,11 +298,14 @@ var HA = (function () {
       bbm: Object.keys(bbm).filter(function (p) { return bbm[p].in; }),
       bbmDetail: bbm,
       noShows: Object.keys(noShows),
+      late: Object.keys(late),
       playing: playing,
       allIn: playing.length > 0 && outstanding.length === 0,
       outstanding: outstanding,
       requests: requests,
       draws: draws,
+      lives: lives,
+      fixes: fixes,
       searches: searches,
       ignored: ignored
     };
