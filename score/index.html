@@ -34,6 +34,9 @@ header{background:var(--pine);color:var(--onpine);padding:calc(10px + env(safe-a
 h1{margin:8px 0 0;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:40px;line-height:1}
 .sub{color:var(--onpine2);font-size:15px}
 main{flex:1;padding:14px 16px 96px;max-width:560px;width:100%;margin:0 auto}
+.inits{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
+.init{width:30px;height:30px;border-radius:50%;background:var(--gorse);color:#000;border:1px solid #d9a800;display:flex;align-items:center;justify-content:center;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:13px;letter-spacing:.02em;flex:none}
+.init.mine{box-shadow:0 0 0 2px var(--pine)}
 body.nobar main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--rule);display:flex;z-index:6;padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{flex:1;min-height:56px;border:0;background:none;font-size:14px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
@@ -424,6 +427,8 @@ function whoView(s) {
 const dayName = iso => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' });
 const longDate = iso => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const firstNames = ids => { const f = ids.map(id => esc(P(id).name.split(' ')[0])); return f.length > 1 ? f.slice(0, -1).join(', ') + ' and ' + f[f.length - 1] : f.join(''); };
+// BBM entrants' initials (12 Dec): first letter of the first and second word ("David Slack Snr" -> DS).
+const initials = id => { const w = String(P(id).name || id).split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w[1] ? w[1][0] : '')).toUpperCase(); };
 const money = v => '£' + (v % 1 ? v.toFixed(2) : v);
 
 /* ---------------------------------------------------------------- home: between rounds and before teeing off */
@@ -460,6 +465,7 @@ function homeView(s) {
       <div class="cond" style="font-size:24px;font-weight:800;white-space:nowrap">Big Boy Money</div>
       <div style="text-align:right;white-space:nowrap"><div class="cond" style="font-size:26px;font-weight:800;color:#8a6400;line-height:1">${money(pot)}</div>
       <div class="small">${n} in${n ? ' · ' + money(pot / 2) + ' a nine' : ''}</div></div></div>
+    ${n ? `<div class="inits" role="list" aria-label="In the Big Boy Money">${s.bbm.map(id => `<span class="init${id === me ? ' mine' : ''}" role="listitem" title="${nm(id)}" aria-label="${nm(id)}">${esc(initials(id))}</span>`).join('')}</div>` : ''}
     ${mineIn ? `<div class="note ok" style="margin:8px 0"><b>You’re in.</b> Bring ${money(stake)} cash on ${esc(dayName(r.date))}.</div>` : '<div style="height:8px"></div>'}
     ${mineIn && !entered(me) ? '<p class="small" style="margin:0 0 8px">You’re only in the pot if you play, so enter the comp too.</p>' : ''}
     ${action}
