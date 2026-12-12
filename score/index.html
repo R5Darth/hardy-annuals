@@ -34,6 +34,7 @@ header{background:var(--pine);color:var(--onpine);padding:calc(10px + env(safe-a
 h1{margin:8px 0 0;font-family:"Barlow Condensed",sans-serif;font-weight:800;font-size:40px;line-height:1}
 .sub{color:var(--onpine2);font-size:15px}
 main{flex:1;padding:14px 16px 96px;max-width:560px;width:100%;margin:0 auto}
+body.nobar main{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--rule);display:flex;z-index:6;padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{flex:1;min-height:56px;border:0;background:none;font-size:14px;font-weight:600;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav.tabs button[aria-current=page]{color:var(--pine);box-shadow:inset 0 3px 0 var(--pine)}
@@ -193,6 +194,9 @@ const STATS_URL = 'https://r5darth.github.io/hardy-annuals/';
 const isAdmin = () => D.me && (D.round.admins || []).indexOf(D.me) >= 0;
 const offNow = () => !!(D.round && (D.round.cancelled || D.round.closed));   // no scoring: cancelled, or results out (9 Dec)
 const practice = () => !!(D.round && D.round.practice);
+// Between rounds (J, 12 Dec): not the round day yet, or the round is closed/cancelled. Quiet landing page,
+// no bottom bar (admins keep a way into Admin).
+const quiet = () => !!(D.round && (!roundDay() || offNow()) && !practice());
 function myGroup(s) { s = s || state(); return s.groups.find(g => g.players.indexOf(D.me) >= 0) || null; }
 function teeOf(pid) { const p = P(pid); return D.round.tees[p.tee || D.round.tee]; }
 function phOf(pid) { const p = P(pid); return typeof p.ph === 'number' ? p.ph : 0; }
@@ -341,7 +345,8 @@ function render() {
   lastView = v;
   // a clash has just appeared on this screen: don't sit out the rest of a 15 s wait
   if (!syncing && timer && nextSyncAt - Date.now() > FAST) { try { if (clashOnScreen(s)) later(FAST); } catch (e) {} }
-  tabs.hidden = false; tabs.innerHTML = navHtml(v, s);
+  tabs.hidden = quiet() && !isAdmin(); tabs.innerHTML = tabs.hidden ? '' : navHtml(v, s);
+  document.body.classList.toggle('nobar', tabs.hidden);
   app.innerHTML = ({ home: homeView, tee: teeView, hole: holeView, card: cardView, board: boardView, admin: adminView })[v](s);
   if (ui.sheet) $('#layer').innerHTML = ui.sheet(s); else $('#layer').innerHTML = '';
 }
@@ -385,7 +390,9 @@ function navHtml(v, s) {
   const b = (id, view, label) => `<button data-act="go" data-view="${view}" ${v === view || (id === 'score' && (v === 'hole' || v === 'tee' || v === 'home')) ? 'aria-current="page"' : ''}>${ic[id]}${label}</button>`;
   const link = (id, hash, label) => `<a class="tablink" href="${STATS_URL}${hash}" target="_blank" rel="noopener">${ic[id]}${label}</a>`;
   const adminTab = () => { const on = v === 'admin'; return isAdmin() ? `<button data-act="go" data-view="admin" ${on ? 'aria-current="page"' : ''}>${NAV_ICONS.admin[on ? 1 : 0]}Admin</button>` : ''; };
-  if (!D.me || !entered(D.me) || !roundDay() || offNow())      // between rounds (or not playing): landing page, last results, stats
+  if (quiet())                                  // between rounds: admins only, Round + Admin (J, 12 Dec)
+    return `<button data-act="go" data-view="home" ${v !== 'admin' ? 'aria-current="page"' : ''}>${NAV_ICONS.score[v !== 'admin' ? 1 : 0]}Round</button>` + adminTab();
+  if (!D.me || !entered(D.me) || !roundDay() || offNow())      // on the day but not playing: landing page, board, stats
     return b('score', 'home', 'Round') + (roundDay() ? b('board', 'board', 'Board') : link('results', '#rounds', 'Results')) + link('stats', '', 'Stats') + adminTab();
   // On the day: Score / Card / Board (+ Results for admins) with Craig's icons. No Stats link here: it left
   // the app mid-round (Craig, 8 Dec).
@@ -431,6 +438,7 @@ function homeView(s) {
   const g = me ? myGroup(s) : null;
   const drawOut = s.groups.some(x => x.players.length);
   const onTheDay = roundDay();
+  const betweenRounds = !onTheDay && !practice();
   // You
   let you = '';
   if (me && entered(me)) {
@@ -440,7 +448,7 @@ function homeView(s) {
       ? `<button class="btn big primary" style="margin:0 0 12px" data-act="go" data-view="tee">${g.confirmed ? 'Back to scoring ›' : 'Go to the tee ›'}</button>`
       : `<button class="btn big primary" style="margin:0 0 12px" data-act="go" data-view="tee">Pick your group ›</button>`;
   } else if (me) {
-    you = `<div class="note warn" style="margin:12px 0"><b>You’re not entered yet.</b><div class="small" style="color:var(--ink)">Enter in the Scottish Golf app. ${onTheDay ? 'Then your group can add you on the tee: + Add a player › Someone not on the list.' : 'You’ll show up here within a couple of hours.'}</div></div>`;
+    you = `<div class="note warn" style="margin:12px 0"><b>You’re not entered yet.</b><div class="small" style="color:var(--ink)">Enter in the Scottish Golf app. ${onTheDay ? 'Then your group can add you on the tee: + Add a player › Someone not on the list.' : 'You’ll show up here once the PC next checks the club system.'}</div></div>`;
   }
   // Big Boy Money
   const n = s.bbm.length, pot = n * stake, mineIn = me && s.bbm.indexOf(me) >= 0, closed = g && g.confirmed;
@@ -456,6 +464,7 @@ function homeView(s) {
     ${mineIn && !entered(me) ? '<p class="small" style="margin:0 0 8px">You’re only in the pot if you play, so enter the comp too.</p>' : ''}
     ${action}
     <p class="small" style="margin:8px 0 0">Best front 9 and back 9 on adjusted points. Ties split. Open until your group confirms on the tee.</p></div>`;
+  if (betweenRounds) return quietHome(s, r, g, drawOut, bbm);
   // Who's in
   const tile = id => `<div class="wb ${id === me ? 'mine' : ''}"><span class="wn">${nm(id)}</span>${badge(s, id)}</div>`;
   const placed = new Set(s.playing);
@@ -477,7 +486,27 @@ function homeView(s) {
       <div style="margin-top:4px">${esc(r.tee || '')}${r.tee ? ' · ' : ''}${drawOut ? 'Draw is out' : 'Draw not out yet'}</div>
       ${practice() ? '<div style="margin-top:8px;font-weight:700;color:var(--gorse)">Practice round – nothing counts</div>' : ''}</div>
     ${installCard()}${you}${bbm}${list}
-    <p class="small">From the club system, updated every couple of hours.</p>
+    <p style="margin-top:14px"><a class="chip" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${STATS_URL}" target="_blank" rel="noopener">Last results and season stats ›</a></p>`;
+}
+
+/** The landing page between rounds (J, Craig 8 Dec, built 12 Dec): the round, "check back Thursday" or
+    the tee times once the draw's published, the home-screen card, the BBM card and the stats link.
+    No "entered so far" list (it was rarely up to date between the PC's checks). */
+function quietHome(s, r, g, drawOut, bbm) {
+  const me = D.me;
+  const thu = (() => { const d = new Date(r.date + 'T12:00'); d.setDate(d.getDate() - 2); return d.toLocaleDateString('en-CA'); })();
+  const drawLine = drawOut ? 'The draw is out' : (today() < thu ? 'Check back Thursday for the draw' : 'The draw’s due – check back later');
+  let tees = '';
+  if (drawOut) {
+    const tile = id => `<div class="wb ${id === me ? 'mine' : ''}"><span class="wn">${nm(id)}</span>${badge(s, id)}</div>`;
+    tees = (g ? `<div class="note ok" style="margin:12px 0"><b>You’re off at ${esc(g.time)}</b>${g.players.length > 1 ? ` <span class="small">with ${firstNames(g.players.filter(id => id !== me))}.</span>` : ''}</div>` : '')
+      + `<div class="sect">Tee times</div>`
+      + s.groups.filter(x => x.players.length).map(x => `<div class="sect" style="font-size:17px;margin:10px 0 4px">${esc(x.time)}${x.players.indexOf(me) >= 0 ? ' · your group' : ''}</div><div class="whogrid">${x.players.map(tile).join('')}</div>`).join('');
+  }
+  return `<div class="hero"><div class="small" style="color:var(--onpine2)">Next round</div>
+      <div class="cond" style="font-size:34px;font-weight:800;line-height:1">${esc(longDate(r.date))}</div>
+      <div style="margin-top:4px">${esc(r.tee || '')}${r.tee ? ' · ' : ''}${drawLine}</div></div>
+    ${installCard()}${bbm}${tees}
     <p style="margin-top:14px"><a class="chip" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${STATS_URL}" target="_blank" rel="noopener">Last results and season stats ›</a></p>`;
 }
 
