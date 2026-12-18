@@ -25,6 +25,12 @@
  *   bbm      {player, in: true|false}        enter / withdraw from Big Boy Money
  *   skip     {group, player}                 that player's phone is dead / not being used: the group
  *                                            can submit without waiting for it
+ *   retire   {player, after (0-17)}          (18 Dec) the player stopped playing after that hole. Holes
+ *                                            after it count as pick-ups on every phone; their phone
+ *                                            is no longer waited for. By anyone in the group (or an
+ *                                            admin). Sending it again with another hole moves it.
+ *                                            While retired, nobody can change those holes.
+ *   unretire {player}                        undo a retire: the holes go back to what they were
  *
  * A group can only submit when EVERY phone in the group (players in the group, less any skipped)
  * has a score for every player on every hole, and they all agree (or the group has settled it).
@@ -88,6 +94,18 @@ var HA = (function () {
     var lives = [], fixes = [];
     var draws = [];
     var searchStarts = [], searchEnds = {};
+    var retired = {};     // retired[player] = {after, by, ts, prev}: stopped after that hole (18 Dec)
+
+    function retiredHole(pid, h) { var r = retired[pid]; return !!(r && h > r.after); }
+    function unretire(pid) {        // put the retired holes back as they were before the retire
+      var r = retired[pid]; if (!r) return;
+      for (var h = r.after + 1; h <= 18; h++) {
+        var st = (settled[pid] || {})[h];
+        if (!st || !st.retired) continue;
+        if (r.prev[h]) settled[pid][h] = r.prev[h]; else delete settled[pid][h];
+      }
+      delete retired[pid];
+    }
 
     events.slice().sort(byOrder).forEach(function (e) {
       var g;
@@ -137,6 +155,7 @@ var HA = (function () {
           if (g && g.submitted && !isAdmin(round, e.by)) { ignored.push([e.id, 'group already submitted']); return; }
           var s = e.strokes;
           if (s !== null && !(Number.isInteger(s) && s >= 0 && s <= 15)) { ignored.push([e.id, 'bad strokes']); return; }
+          if (retiredHole(e.player, e.hole)) { ignored.push([e.id, 'retired – undo the retire first']); return; }
           var pu = isPickup(settled, e.player, e.hole);
           if (pu && e.by !== e.player) { ignored.push([e.id, 'picked up – only the player can change it']); return; }
           copies[e.player] = copies[e.player] || {};
@@ -154,8 +173,9 @@ var HA = (function () {
           g = groupOf(e.player);
           if (g && g.submitted && !isAdmin(round, e.by)) { ignored.push([e.id, 'group already submitted']); return; }
           if (isPickup(settled, e.player, e.hole)) { ignored.push([e.id, 'picked up – only the player can change it']); return; }
+          if (retiredHole(e.player, e.hole)) { ignored.push([e.id, 'retired – undo the retire first']); return; }
           // Your own score is settled by the others in the group – unless nobody else has a working phone.
-          if (e.by === e.player && g && g.players.some(function (p) { return p !== e.player && !g.skipped[p]; })) {
+          if (e.by === e.player && g && g.players.some(function (p) { return p !== e.player && !g.skipped[p] && !retired[p]; })) {
             ignored.push([e.id, 'your own score is settled by the others in the group']); return;
           }
           settled[e.player] = settled[e.player] || {};
@@ -169,6 +189,7 @@ var HA = (function () {
           g = groupOf(e.player);
           if (g && g.submitted && !isAdmin(round, e.by)) { ignored.push([e.id, 'group already submitted']); return; }
           if (isPickup(settled, e.player, e.hole)) { ignored.push([e.id, 'already picked up']); return; }
+          if (retiredHole(e.player, e.hole)) { ignored.push([e.id, 'retired – undo the retire first']); return; }
           copies[e.player] = copies[e.player] || {};
           copies[e.player][e.hole] = {};
           settled[e.player] = settled[e.player] || {};
@@ -183,10 +204,34 @@ var HA = (function () {
           g.skipped[e.player] = true;
           return;
 
+        case 'retire':
+        case 'unretire':
+          // A player stops mid-round (18 Dec): what's on their card counts; the rest are pick-ups.
+          if (!players[e.player]) { ignored.push([e.id, 'unknown player']); return; }
+          if (e.type === 'retire' && !(Number.isInteger(e.after) && e.after >= 0 && e.after <= 17)) { ignored.push([e.id, 'bad retire']); return; }
+          g = groupOf(e.player);
+          if (!g) { ignored.push([e.id, 'not in a group']); return; }
+          if (g.players.indexOf(e.by) < 0 && !isAdmin(round, e.by)) { ignored.push([e.id, 'only the group can do that']); return; }
+          if (g.submitted && !isAdmin(round, e.by)) { ignored.push([e.id, 'group already submitted']); return; }
+          if (e.type === 'unretire') {
+            if (!retired[e.player]) { ignored.push([e.id, 'not retired']); return; }
+            unretire(e.player);
+            return;
+          }
+          unretire(e.player);
+          var prev = {};
+          settled[e.player] = settled[e.player] || {};
+          for (var rh = e.after + 1; rh <= 18; rh++) {
+            if (settled[e.player][rh]) prev[rh] = settled[e.player][rh];
+            settled[e.player][rh] = { v: 0, ts: e.ts, by: e.by, retired: true };
+          }
+          retired[e.player] = { after: e.after, by: e.by, ts: e.ts, prev: prev };
+          return;
+
         case 'submit':
           g = groups[e.group];
           if (!g) { ignored.push([e.id, 'unknown group']); return; }
-          var problem = cardProblems(g, copies, settled)[0];
+          var problem = cardProblems(g, copies, settled, retired)[0];
           if (problem) { ignored.push([e.id, 'not ready: ' + problem]); return; }
           g.submitted = true; g.submittedBy = e.by; g.submittedAt = e.ts;
           return;
@@ -261,13 +306,16 @@ var HA = (function () {
       var g = groups[k];
       return { key: g.key, time: g.time, players: g.players, confirmed: g.confirmed,
                confirmedBy: g.confirmedBy, submitted: g.submitted, submittedBy: g.submittedBy,
-               skipped: Object.keys(g.skipped).filter(function (p) { return g.players.indexOf(p) >= 0; }),
-               problems: g.submitted ? [] : cardProblems(g, copies, settled) };
+               skipped: g.players.filter(function (p) { return g.skipped[p] || retired[p]; }),
+               problems: g.submitted ? [] : cardProblems(g, copies, settled, retired) };
     });
     var playing = [];
     groupList.forEach(function (g) { playing = playing.concat(g.players); });
     var outstanding = groupList.filter(function (g) { return g.players.length && !g.submitted; })
                                .map(function (g) { return g.key; });
+
+    var retiredOut = {};
+    Object.keys(retired).forEach(function (p) { retiredOut[p] = { after: retired[p].after, by: retired[p].by, ts: retired[p].ts }; });
 
     var searches = [];
     searchStarts.forEach(function (st) {           // already in time order
@@ -307,6 +355,7 @@ var HA = (function () {
       lives: lives,
       fixes: fixes,
       searches: searches,
+      retired: retiredOut,
       ignored: ignored
     };
   }
@@ -328,10 +377,11 @@ var HA = (function () {
   }
 
   /** Why a group can't submit yet (empty list = ready). */
-  function cardProblems(g, copies, settled) {
+  function cardProblems(g, copies, settled, retired) {
     var out = [];
     if (!g.players.length) return out;
     settled = settled || {};
+    retired = retired || {};
     g.players.forEach(function (pid) {
       var missing = [], clash = [];
       for (var h = 1; h <= 18; h++) {
@@ -344,7 +394,7 @@ var HA = (function () {
     });
     // Every phone in the group must have the whole card (a settled hole counts for everyone).
     g.players.forEach(function (phone) {
-      if ((g.skipped || {})[phone]) return;
+      if ((g.skipped || {})[phone] || retired[phone]) return;   // a retired player's phone isn't waited for
       var waiting = [];
       for (var h = 1; h <= 18; h++) {
         var gap = g.players.some(function (pid) {
