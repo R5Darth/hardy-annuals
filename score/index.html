@@ -221,6 +221,21 @@ function bestValue(s, pid, h) {             // for the live board: agreed, else 
   const st = card.settled[h]; if (st) return st.v;
   const c = card.copies[h] || {}; const k = Object.keys(c)[0]; return k ? c[k].v : null;
 }
+/* Retiring mid-round (18 Dec): the player stopped after hole `after`; the rest count as pick-ups. */
+const retiredInfo = (s, id) => (s.retired || {})[id] || null;
+const retiredOn = (s, id, h) => { const r = retiredInfo(s, id); return !!(r && h > r.after); };
+/** The last hole with a score for this player that isn't one of their retired holes (0 = none). */
+function lastScored(s, id) {
+  const c = s.cards[id] || { copies: {}, settled: {} };
+  for (let h = 18; h >= 1; h--) {
+    if (retiredOn(s, id, h)) continue;
+    const st = c.settled[h];
+    if ((st && !st.retired) || Object.keys(c.copies[h] || {}).length) return h;
+  }
+  return 0;
+}
+const startedCard = (s, id) => lastScored(s, id) > 0 || !!retiredInfo(s, id);
+const firstName = id => P(id).name.split(' ')[0];
 function pointsFor(s, pid, from, to) {
   let pts = 0, thru = 0; const t = teeOf(pid);
   for (let h = from; h <= to; h++) { const v = bestValue(s, pid, h); if (v == null) continue; thru++; pts += HA.points(v, t.pars[h - 1], shots(pid, h)); }
@@ -317,6 +332,7 @@ function clashOnScreen(s) {
   if (!D.me || document.hidden) return false;
   s = s || state(); const g = myGroup(s);
   if (!g || g.submitted) return false;
+  if (ui.sheet === sheets.finish) return !!(g.problems || []).length;   // Submit Card pop-up waiting (18 Dec)
   if (lastView === 'hole') return holeLamp(s, g, D.hole) === 'clash';
   if (lastView === 'card') return g.players.some(id => Object.keys((s.cards[id] || { conflicts: {} }).conflicts).length);
   return false;
@@ -376,7 +392,7 @@ function headSub(s) {
   const v = D.view || '';
   if (v === 'hole' || (!v && myGroup(s) && myGroup(s).confirmed)) {
     const t = teeOf(D.me), h = D.hole, g = myGroup(s);
-    const canPU = g && g.confirmed && !g.submitted && entered(D.me), pu = canPU && pickedUp(s, D.me, h);
+    const canPU = g && g.confirmed && !g.submitted && entered(D.me) && !retiredOn(s, D.me, h), pu = canPU && pickedUp(s, D.me, h);
     const btn = canPU ? `<button class="pubtn" data-act="pickup" aria-pressed="${pu}" aria-label="${pu ? 'You picked up on this hole. Press plus on your score to change it.' : 'I picked up on this hole'}">${pu ? 'Picked up ✓' : 'Pick up'}</button>` : '';
     return `<div class="hhead" style="margin-top:6px;align-items:center"><span class="hno">Hole ${h}</span><span class="sub hsub2">Par ${t.pars[h-1]}<br>SI ${t.si[h-1]}</span>${btn}</div>`;
   }
@@ -533,16 +549,24 @@ function teeView(s) {
   const removed = s.noShows.filter(id => (D.round.groups.find(x => x.key === g.key) || { players: [] }).players.indexOf(id) >= 0);
   const rows = g.players.map(id => `<div class="prow ${id === D.me ? 'me' : ''}"><div class="grow"><div class="name">${nm(id)}${id === D.me ? ' (you)' : ''}${badge(s, id)}</div>
       <div class="small">PH ${phOf(id)}${(s.late || []).indexOf(id) >= 0 ? ' · late entry' : ''}</div></div>
-      ${g.submitted ? '' : `<button class="chip" data-act="remove" data-id="${esc(id)}">Remove</button>`}</div>`).join('');
+      ${g.submitted ? '' : groupChip(s, id)}</div>`).join('');
   const gone = removed.map(id => `<div class="prow out" style="border-style:dashed"><div class="grow"><div class="name strike">${nm(id)}</div><div class="small">Not here</div></div>
       <button class="btn ghost" data-act="undo-remove" data-id="${esc(id)}">Undo</button></div>`).join('');
   return bbmCard + `<div class="sect" style="margin-top:0">${esc(g.time)} group${g.confirmed ? ' · confirmed' : ''}</div>
-    <p class="small" style="margin:0 0 8px">${g.confirmed ? 'You can still change the line-up until the cards are submitted.' : 'Check who’s actually here. You score everyone in the group.'}</p>
+    <p class="small" style="margin:0 0 8px">${g.confirmed ? 'You can still change the line-up until the cards are submitted. Someone stopped playing? Tap Retire: their points so far still count.' : 'Check who’s actually here. You score everyone in the group.'}</p>
     <div class="stack">${rows}${gone}
     ${g.submitted ? '' : '<button class="btn dashed" data-act="add-sheet">+ Add a player who’s here</button>'}</div>
     <div style="margin-top:18px">${g.confirmed
       ? '<button class="btn big primary" data-act="go" data-view="hole">Back to scoring</button>'
       : `<button class="btn big primary" data-act="confirm">Confirm group · start on hole 1</button><p class="small" style="text-align:center">Confirming closes Big Boy Money for this group.</p>`}</div>`;
+}
+
+/** Edit group (18 Dec): Remove for someone who hasn't started, Retire once they have scores, Undo once retired. */
+function groupChip(s, id) {
+  const r = retiredInfo(s, id);
+  if (r) return `<span class="small" style="white-space:nowrap">Retired after ${r.after}</span><button class="chip" data-act="unretire" data-id="${esc(id)}">Undo</button>`;
+  if (startedCard(s, id)) return `<button class="chip" data-act="retire-ask" data-id="${esc(id)}">Retire</button>`;
+  return `<button class="chip" data-act="remove" data-id="${esc(id)}">Remove</button>`;
 }
 
 /* ---------------------------------------------------------------- hole */
@@ -556,9 +580,15 @@ function holeView(s) {
     const tot = pointsFor(s, id, 1, 18);
     const numCls = 'num' + (mine == null ? ' unset' : '') + (mine === 0 ? ' pu' : '');
     const pu = pickedUp(s, id, h), locked = g.submitted || (pu && id !== D.me);
+    const ri = retiredInfo(s, id);
+    if (ri && h > ri.after) return `<div class="prow ${id === D.me ? 'me' : ''}" style="background:#f3f3ee;border-style:dashed">
+      <div class="grow"><div class="name" style="color:var(--muted)">${sn(id)}</div>
+      <div class="small"><span class="puflag" style="margin-left:0">Retired after ${ri.after}</span> ${tot.pts} pts</div></div>
+      ${g.submitted ? '' : `<button class="chip" data-act="unretire" data-id="${esc(id)}" aria-label="Undo ${nm(id)} retiring">Undo</button>`}
+      <div class="num pu" style="color:var(--muted)" aria-label="picked up: retired">P/U</div></div>`;
     return `<div class="prow ${id === D.me ? 'me' : ''}">
       <div class="grow"><div class="name" style="display:flex;align-items:center"><span style="overflow:hidden;text-overflow:ellipsis">${sn(id)}</span>${bolts(sh)}${badge(s, id)}</div>
-      <div class="small">${pu ? `<span class="puflag" style="margin-left:0">Picked up</span> ${id === D.me ? '+ to change' : 'their call'}` : `PH ${phOf(id)}${sh < 0 ? ' · gives a shot' : ''} · ${tot.pts} pts thru ${tot.thru}`}</div></div>
+      <div class="small">${pu ? `<span class="puflag" style="margin-left:0">Picked up</span> ${id === D.me ? '+ to change' : 'their call'}` : `PH ${phOf(id)}${sh < 0 ? ' · gives a shot' : ''} · ${tot.pts} pts thru ${tot.thru}${ri ? ' · retires after ' + ri.after : ''}`}</div></div>
       <button class="step minus" aria-label="One fewer for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="-1" ${locked || (pu && id === D.me) ? 'disabled' : ''}>−</button>
       <div class="${numCls}" aria-label="${mine == null ? 'not entered' : mine === 0 ? 'picked up' : mine + ' strokes'}">${mine === 0 ? 'P/U' : shown}</div>
       <button class="step plus" aria-label="One more for ${nm(id)}" data-act="step" data-id="${esc(id)}" data-d="1" ${locked ? 'disabled' : ''}>+</button>
@@ -572,17 +602,120 @@ function holeView(s) {
   }).join('');
   const missing = g.players.some(id => myCopy(s, id, h) == null);
   const next = h === 18 ? null : h + 1;
-  const nextLabel = missing ? (next ? `Save hole · on to ${next} ›` : 'Save hole · check cards ›') : (next ? `Hole ${next} ›` : 'Check cards ›');
+  const nextLabel = missing ? (next ? `Save hole · on to ${next} ›` : 'Save hole · finish card ›') : (next ? `Hole ${next} ›` : 'Finish card ›');
   return `${g.submitted ? '<div class="note ok" style="margin-bottom:10px">Cards submitted. Thanks!</div>' : ''}
     <div class="row" style="justify-content:space-between;margin:-4px 0 6px">
       ${g.submitted ? `<span class="small" style="white-space:nowrap">${esc(g.time)} group</span>` : `<button class="chip" style="white-space:nowrap" data-act="go" data-view="tee" aria-label="Back to the group screen: change who's playing">‹ Edit group</button>`}
       ${timerButton()}</div>
+    ${finishBar(s, g)}
     <div class="stack">${rows}</div>
     <p class="small" style="text-align:center;margin:8px 0 14px">${bolts(1)} = gets a shot here. Grey = not entered yet (shows par). − at 1 = pick-up for anyone; Pick up (top) = your own.</p>
     <div class="dots" style="margin-bottom:6px">${dots}</div>
     <p class="small" style="margin:0 0 12px;text-align:center"><span class="lamp" style="background:#7fd18b;margin-left:0"></span>all phones agree<span class="lamp" style="background:#f0a500"></span>waiting<span class="lamp" style="background:var(--red)"></span>disagree – see Card</p>
     <div class="hnav"><button class="btn" style="flex:1;min-height:56px" data-act="hole" data-h="${h === 1 ? 18 : h - 1}">‹ ${h === 1 ? 18 : h - 1}</button>
     <button class="btn primary" style="flex:3;min-height:56px" data-act="next" ${g.submitted ? 'disabled' : ''}>${nextLabel}</button></div>`;
+}
+
+/* ---------------------------------------------------------------- Submit Card pop-up (18 Dec) */
+// After hole 18 the group finishes here instead of on the Card screen. The pop-up shows what's left
+// to do: scores that don't match (fix them here), holes with no score, phones still to catch up
+// (or carry on without one), then a summary and Submit Card. Anyone in the group can submit.
+/** This phone has every player on every hole: the card's finished here. */
+function cardDoneHere(s, g) { return g.players.every(id => { for (let h = 1; h <= 18; h++) if (myCopy(s, id, h) == null) return false; return true; }); }
+/** Phones in the group that haven't got the whole card yet: [[phone, [holes]], …] */
+function phoneGaps(s, g) {
+  return g.players.filter(ph => (g.skipped || []).indexOf(ph) < 0).map(ph => {
+    const holes = [];
+    for (let h = 1; h <= 18; h++) if (g.players.some(pid => { const c = s.cards[pid], st = c.settled[h], cp = (c.copies[h] || {})[ph]; return !st && !cp; })) holes.push(h);
+    return [ph, holes];
+  }).filter(x => x[1].length);
+}
+const holeRange = hs => hs.length > 3 && hs[hs.length - 1] - hs[0] === hs.length - 1 ? hs[0] + '–' + hs[hs.length - 1] : hs.join(', ');
+function finishStage(s, g) {
+  if (g.submitted) return 'done';
+  if (g.players.some(id => Object.keys(s.cards[id].conflicts).length)) return 'clash';
+  if (g.players.some(id => s.cards[id].holes.some((v, i) => v == null && !s.cards[id].conflicts[i + 1]))) return 'missing';
+  if (phoneGaps(s, g).length || (g.problems || []).length) return 'waiting';
+  return 'ready';
+}
+function finishBar(s, g) {
+  if (g.submitted || ui.sheet || !cardDoneHere(s, g)) return '';
+  const st = finishStage(s, g);
+  const n = g.players.reduce((k, id) => k + Object.keys(s.cards[id].conflicts).length, 0);
+  const sub = { clash: n + ' score' + (n > 1 ? 's' : '') + ' to sort', missing: 'Some holes have no score', waiting: 'Checking with the other phones', ready: 'Ready to submit' }[st];
+  const dot = { clash: 'var(--red)', missing: 'var(--red)', waiting: '#f0a500', ready: '#7fd18b' }[st];
+  return `<button data-act="finish-open" style="width:100%;margin:0 0 10px;min-height:56px;border-radius:14px;border:0;background:var(--pine);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 16px">
+    <span style="text-align:left"><b class="cond" style="font-size:22px">Finish card ›</b><br><span class="small" style="color:var(--onpine2)">${sub}</span></span>
+    <span style="width:12px;height:12px;border-radius:50%;background:${dot};flex:none" aria-hidden="true"></span></button>`;
+}
+const TICK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2f8a3c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="flex:none" role="img" aria-label="done"><path d="M5 12l5 5 9-10"/></svg>';
+const CLOCK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#b07800" stroke-width="2.5" stroke-linecap="round" style="flex:none" role="img" aria-label="waiting"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+function finishSheet(s) {
+  const g = myGroup(s);
+  if (!g) return '';
+  const st = finishStage(s, g), ids = g.players;
+  const sv = v => v === 0 ? 'P/U' : v;
+  const head = h => `<h2 style="line-height:1.1">${h}</h2>`;
+  if (st === 'done') return sheet(`${head('Card submitted')}<p class="muted">Submitted by ${g.submittedBy === D.me ? 'you' : nm(g.submittedBy)}. Thanks!</p>
+      <div class="stack"><button class="btn big primary" data-act="close">Done</button></div>`);
+  if (st === 'clash') {
+    const rows = [];
+    ids.forEach(id => Object.keys(s.cards[id].conflicts).forEach(h => rows.push([id, Number(h), s.cards[id].conflicts[h]])));
+    rows.sort((a, b) => a[1] - b[1] || ids.indexOf(a[0]) - ids.indexOf(b[0]));
+    const show = rows.slice(0, 4).map(([id, h, c]) => {
+      const sett = (s.cards[id].settled || {})[h];
+      const vals = [...new Set(Object.values(c).concat(sett ? [sett.v] : []))].sort((a, b) => a - b);
+      const who = Object.keys(c).map(by => `${by === D.me ? 'Your phone' : esc(firstName(by)) + '’s'} says ${sv(c[by])}`).concat(sett ? [`agreed earlier: ${sv(sett.v)}`] : []).join(', ');
+      const title = `<div><b>Hole ${h} · ${id === D.me ? 'You' : esc(firstName(id))}</b><div class="small" style="color:var(--ink)">${who}</div></div>`;
+      if (id === D.me && othersCanSettle(g)) return `<div class="note warn stack">${title}<div class="small" style="color:var(--ink)">One of your playing partners sorts out your score on their phone.</div></div>`;
+      return `<div class="note warn stack">${title}<div class="row">${vals.map(v => `<button class="btn" style="flex:1" data-act="settle" data-id="${esc(id)}" data-h="${h}" data-v="${v}">It was ${v === 0 ? 'a pick-up' : v}</button>`).join('')}</div></div>`;
+    }).join('');
+    return sheet(`${head('Nearly there')}<p class="muted" style="margin:0 0 10px">${rows.length} score${rows.length > 1 ? 's don’t' : ' doesn’t'} match between phones. Tap the right one.</p>
+      <div class="stack">${show}${rows.length > 4 ? `<p class="small" style="margin:0">…and ${rows.length - 4} more.</p>` : ''}
+      <button class="btn ghost" data-act="go" data-view="card">Lots to sort? Open the Card screen ›</button>
+      <button class="btn ghost" data-act="close">Not now</button></div>`);
+  }
+  if (st === 'missing') {
+    const gaps = [];
+    ids.forEach(id => { const hs = []; s.cards[id].holes.forEach((v, i) => { if (v == null && !s.cards[id].conflicts[i + 1]) hs.push(i + 1); }); if (hs.length) gaps.push([id, hs]); });
+    return sheet(`${head('Some holes have no score')}<div class="stack">${gaps.map(([id, hs]) => `<div class="note warn row"><div class="grow"><b>${id === D.me ? 'You' : esc(firstName(id))}</b><div class="small" style="color:var(--ink)">hole ${holeRange(hs)}</div></div>
+        <button class="btn" style="flex:none" data-act="hole" data-h="${hs[0]}">Go to ${hs[0]} ›</button></div>`).join('')}
+      <button class="btn ghost" data-act="close">Not now</button></div>`);
+  }
+  if (st === 'waiting') {
+    const gaps = phoneGaps(s, g), wait = new Map(gaps);
+    const rowFor = ph => {
+      const r = retiredInfo(s, ph), skipped = (g.skipped || []).indexOf(ph) >= 0, hs = wait.get(ph);
+      const icon = hs ? CLOCK : skipped ? '<span style="width:22px;text-align:center;color:var(--muted);flex:none" aria-hidden="true">–</span>' : TICK;
+      const note = hs ? (ph === D.me ? `Still sending hole ${holeRange(hs)}` : `Waiting for hole ${holeRange(hs)}`) : r ? 'Retired: not needed' : skipped ? 'Not being used' : 'All 18 holes';
+      return `<div class="card row" style="padding:10px 12px">${icon}<div class="grow"><b>${ph === D.me ? 'Your phone' : esc(firstName(ph)) + '’s phone'}</b><div class="small">${note}</div></div></div>`;
+    };
+    const skips = gaps.filter(([ph]) => ph !== D.me).map(([ph]) => `<button class="btn3d" data-act="skip-ask" data-id="${esc(ph)}">Carry on without ${esc(firstName(ph))}’s phone ›</button>`).join('');
+    return sheet(`${head('Checking final scores with other players')}<p class="muted" style="margin:0 0 10px">Every phone needs the whole card before you can submit.</p>
+      <div class="stack" style="gap:6px">${ids.map(rowFor).join('')}</div>
+      ${skips ? `<div class="stack" style="margin-top:12px">${skips}</div><p class="small" style="text-align:center">Only if it’s dead or not being used. This moves on by itself once every phone agrees.</p>`
+        : `<p class="small" style="text-align:center">${wait.has(D.me) ? 'Your phone needs signal to send its scores.' : 'This moves on by itself once every phone agrees.'}</p>`}
+      <div class="stack"><button class="btn ghost" data-act="close">Not now</button></div>`);
+  }
+  // ready
+  const STAR1 = '<span class="stars">' + STAR + '</span>';
+  const rows = ids.map(id => {
+    const c = s.cards[id], r = retiredInfo(s, id), pts = pointsFor(s, id, 1, 18).pts;
+    const gross = r ? 'Ret ' + r.after : c.holes.some(v => v === 0) ? '–' : c.holes.reduce((a, v) => a + v, 0);
+    const twos = c.holes.filter(v => v === 2).length;
+    return { id, pts, gross, twos };
+  }).sort((a, b) => b.pts - a.pts);
+  const td = 'style="padding:9px 10px;border-bottom:1px solid var(--rule2)"';
+  return sheet(`<div class="row" style="gap:8px">${TICK}${head(`All ${ids.length} card${ids.length > 1 ? 's' : ''} agree`)}</div>
+    <p class="muted" style="margin:0 0 10px">Have a quick look, then submit.</p>
+    <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--rule);border-radius:12px;overflow:hidden;font-size:16px">
+      <thead><tr><th style="text-align:left;padding:8px 10px;font-size:12px;color:var(--muted)">Player</th><th style="font-size:12px;color:var(--muted)">Gross</th><th style="text-align:right;padding-right:12px;font-size:12px;color:var(--muted)">Pts</th></tr></thead>
+      <tbody>${rows.map(x => `<tr><td ${td}><b style="font-weight:600">${nm(x.id)}</b>${STAR1.repeat(x.twos ? 1 : 0)}${x.twos > 1 ? '<span class="small">×' + x.twos + '</span>' : ''}</td>
+        <td style="text-align:center;border-bottom:1px solid var(--rule2)">${esc(x.gross)}</td>
+        <td class="cond" style="text-align:right;padding-right:12px;border-bottom:1px solid var(--rule2);font-weight:800;font-size:22px;color:var(--red)">${x.pts}</td></tr>`).join('')}</tbody></table>
+    <div class="stack" style="margin-top:14px"><button class="btn big primary" data-act="submit">Submit Card</button>
+      <button class="btn ghost" data-act="close">Not yet</button></div>
+    <p class="small" style="text-align:center">Anyone in the group can submit. Once it’s in, the scores are locked.</p>`);
 }
 
 /** Traffic light for one hole: clash (phones disagree), ok (every phone in the group has it and they
@@ -642,6 +775,7 @@ function cardView(s) {
   const pus = [];
   for (let h = 1; h <= 18; h++) ids.forEach(id => { if (pickedUp(s, id, h)) pus.push(`${id === D.me ? 'You' : sn(id)} picked up on ${h}`); });
   (s.searches || []).filter(x => ids.indexOf(x.player) >= 0).forEach(x => pus.push(`Ball search on ${x.hole}: ${x.player === D.me ? 'yours' : shortName(x.player)} (${x.ended ? mins(x.secs * 1000) : Date.now() - x.start < SEARCH_MS ? 'still looking' : '3:00'})`));
+  ids.forEach(id => { const r = retiredInfo(s, id); if (r) pus.push(`${id === D.me ? 'You' : shortName(id)} retired after hole ${r.after}`); });
   (s.fixes || []).filter(f => ids.indexOf(f.player) >= 0).forEach(f => pus.push(`Hole ${f.hole} corrected for ${f.player === D.me ? 'you' : sn(f.player)} by ${f.by === D.me ? 'you' : sn(f.by)}: ${f.from == null ? '–' : f.from === 0 ? 'P/U' : f.from} → ${f.to === 0 ? 'P/U' : f.to}`));
   const puHtml = pus.length ? `<div class="note info" style="margin-bottom:12px">${pus.map(esc).join('<br>')}</div>` : '';
   const problems = g.problems || [];
@@ -667,7 +801,7 @@ function cardView(s) {
     <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin:12px 2px">${totals}</div>
     ${g.submitted ? `<div class="note ok">Submitted by ${nm(g.submittedBy)}. ${isAdmin() ? '<button class="btn ghost" data-act="unsubmit">Reopen</button>' : ''}</div>`
       : `<p class="small" style="text-align:center">${clashes.length ? 'Sort out the difference above to submit.' : missing.length ? esc(missing.map(m => m.replace(/^([^:]+):/, (_, id) => P(id).name + ':')).join(' · ')) : gaps.length ? 'Every phone in the group needs the whole card before you can submit. Get them to open the app with signal.' : 'All 18 holes in and every phone agrees.'}</p>
-      <button class="btn big primary" data-act="submit-ask" ${problems.length ? 'disabled' : ''}>Submit the group’s cards</button>`}`;
+      <button class="btn big primary" data-act="finish-open">Submit Card</button>`}`;
 }
 
 /* ---------------------------------------------------------------- live board */
@@ -682,11 +816,12 @@ function boardView(s) {
     const pos = r.pts === lastPts ? lastPos : i + 1; lastPts = r.pts; lastPos = pos;
     const tie = rows.filter(x => x.pts === r.pts).length > 1;
     const g = s.groups.find(x => x.players.indexOf(r.id) >= 0);
-    const thru = g && g.submitted ? 'F' : (r.thru || '–');
+    const ri = retiredInfo(s, r.id);
+    const thru = ri ? 'Ret' : g && g.submitted ? 'F' : (r.thru || '–');
     const twosHere = [];
     for (let h = from; h <= to; h++) if (bestValue(s, r.id, h) === 2) twosHere.push(h);
     return `<div class="brow ${r.id === D.me ? 'mine' : ''}"><span class="p">${tie ? 'T' : ''}${pos}</span>
-      <span class="name" style="font-size:16px;display:flex;align-items:center"><span style="overflow:hidden;text-overflow:ellipsis">${nm(r.id)}</span>${tab === 'round' ? stars(twosHere) + badge(s, r.id) : ''}</span><span class="t">${thru}</span><span class="s">${r.pts}</span></div>`;
+      <span style="min-width:0"><span class="name" style="font-size:16px;display:flex;align-items:center"><span style="overflow:hidden;text-overflow:ellipsis">${nm(r.id)}</span>${tab === 'round' ? stars(twosHere) + badge(s, r.id) : ''}</span>${ri ? `<span class="small" style="display:block;line-height:1.1;margin-bottom:4px">Retired after ${ri.after}</span>` : ''}</span><span class="t">${thru}</span><span class="s">${r.pts}</span></div>`;
   }).join('');
   const twos = [];
   s.playing.forEach(id => { for (let h = 1; h <= 18; h++) if (bestValue(s, id, h) === 2) twos.push(sn(id) + ' (' + h + ')'); });
@@ -893,7 +1028,24 @@ const sheets = {
   },
   skip: s => sheet(`<h2>Carry on without ${esc(P(ui.skipId).name.split(' ')[0])}’s phone?</h2>
       <p class="muted">Only if it’s dead or not being used. Your group’s cards will be checked against the other phones only.</p>
-      <div class="stack"><button class="btn big primary" data-act="skip">Yes, carry on without it</button><button class="btn big ghost" data-act="close">Wait for it</button></div>`),
+      <div class="stack"><button class="btn big primary" data-act="skip">Yes, carry on without it</button><button class="btn big ghost" data-act="skip-back">Wait for it</button></div>`),
+  finish: s => finishSheet(s),
+  retire: s => {
+    const id = ui.retireId, a = ui.retireAfter, me = id === D.me, first = esc(firstName(id));
+    const pts = pointsFor(s, id, 1, a).pts;
+    const twos = []; for (let h = 1; h <= a; h++) if (bestValue(s, id, h) === 2) twos.push(h);
+    const gaps = []; for (let h = 1; h <= a; h++) if (bestValue(s, id, h) == null) gaps.push(h);
+    const rest = a >= 17 ? 'Hole 18 goes' : `Holes ${a + 1}–18 go`;
+    return sheet(`<h2>${me ? 'Retire yourself?' : 'Retire ' + first + '?'}</h2><p class="muted" style="margin:0 0 6px">Where did ${me ? 'you' : first} stop?</p>
+      <div class="row" style="justify-content:center;gap:18px;margin:6px 0 10px">
+        <button class="step minus" style="width:56px;height:56px" data-act="retire-step" data-d="-1" ${a <= 0 ? 'disabled' : ''} aria-label="One hole earlier">−</button>
+        <div style="text-align:center;min-width:90px"><div class="small">After hole</div><div class="cond" style="font-size:52px;font-weight:800;line-height:1">${a}</div></div>
+        <button class="step plus" style="width:56px;height:56px" data-act="retire-step" data-d="1" ${a >= 17 ? 'disabled' : ''} aria-label="One hole later">+</button></div>
+      <div class="note info">${rest} in as <b>P/U</b> on every phone.<br>${me ? 'Your' : first + '’s'} <b>${pts} point${pts === 1 ? '' : 's'}</b> so far count${twos.length ? `, and so ${twos.length > 1 ? 'do the twos on holes ' + twos.join(' and ') : 'does the two on hole ' + twos[0]}` : ''}.<br>Nobody waits for ${me ? 'your' : first + '’s'} phone any more.</div>
+      ${gaps.length ? `<div class="note warn" style="margin-top:8px">Hole ${holeRange(gaps)} still need${gaps.length > 1 ? '' : 's'} a score for ${me ? 'you' : first}.</div>` : ''}
+      <div class="stack" style="margin-top:12px"><button class="btn big primary" data-act="retire">${me ? 'Retire me' : 'Retire ' + first}</button><button class="btn big ghost" data-act="close">Cancel</button></div>
+      <p class="small" style="text-align:center">Pressed by mistake? Undo it any time before the card’s submitted.</p>`);
+  },
   submit: s => sheet(`<h2>Submit the cards?</h2><p class="muted">Once submitted, the scores are locked for your group.</p>
       <div class="stack"><button class="btn big primary" data-act="submit">Submit</button><button class="btn big ghost" data-act="close">Not yet</button></div>`),
   send: s => sheet(`<h2>Send to everyone?</h2><p class="muted">The results email goes to the whole league and the spreadsheet is updated.</p>
@@ -1010,7 +1162,7 @@ document.addEventListener('click', ev => {
       if (!D.homeHint && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone) { D.homeHint = true; save(); openSheet('home'); }
       break;
     case 'go': ui.sheet = null; go(el.dataset.view); break;
-    case 'hole': D.hole = Number(el.dataset.h); go('hole'); break;
+    case 'hole': ui.sheet = null; D.hole = Number(el.dataset.h); go('hole'); break;
     case 'join': add('move', { player: D.me, group: el.dataset.g }); break;
     case 'remove': add('move', { player: el.dataset.id, group: null }); toast(P(el.dataset.id).name + ' removed'); break;
     case 'undo-remove': add('move', { player: el.dataset.id, group: myGroup(s).key }); break;
@@ -1025,6 +1177,7 @@ document.addEventListener('click', ev => {
     case 'bbm': ui.sheet = null; add('bbm', { player: D.me, in: el.dataset.in === '1' }); toast(el.dataset.in === '1' ? 'You’re in the BBM. Bring £' + (D.round.bbmStake || 5) + ' cash.' : 'You’re out of the BBM.'); break;
     case 'step': {
       const id = el.dataset.id, h = D.hole, d = Number(el.dataset.d), cur = myCopy(s, id, h), par = teeOf(id).pars[h - 1];
+      if (retiredOn(s, id, h)) { toast(firstName(id) + ' retired – press Undo first'); break; }
       if (pickedUp(s, id, h)) {
         if (id !== D.me) { toast(P(id).name.split(' ')[0] + ' picked up – only they can change it'); break; }
         if (d > 0) add('score', { player: id, hole: h, strokes: par });
@@ -1038,7 +1191,7 @@ document.addEventListener('click', ev => {
     case 'next': {
       const g = myGroup(s), h = D.hole;
       g.players.forEach(id => { if (myCopy(s, id, h) == null) add('score', { player: id, hole: h, strokes: teeOf(id).pars[h - 1] }); });
-      if (h === 18) go('card'); else { D.hole = h + 1; go('hole'); }
+      if (h === 18) { ui.sheet = sheets.finish; render(); soon(); } else { D.hole = h + 1; go('hole'); }   // Submit Card pop-up (18 Dec)
       break; }
     case 'pickup': {
       if (pickedUp(s, D.me, D.hole)) { toast('Press + on your score to change it'); break; }
@@ -1050,9 +1203,16 @@ document.addEventListener('click', ev => {
     case 'alarm-off': alarmOff(); break;
     case 'settle': add('settle', { player: el.dataset.id, hole: Number(el.dataset.h), strokes: Number(el.dataset.v) }); break;
     case 'submit-ask': openSheet('submit'); break;
-    case 'skip-ask': ui.skipId = el.dataset.id; openSheet('skip'); break;
-    case 'skip': ui.sheet = null; add('skip', { group: myGroup(s).key, player: ui.skipId }); break;
-    case 'submit': ui.sheet = null; add('submit', { group: myGroup(s).key }); toast('Cards submitted'); break;
+    case 'skip-ask': ui.skipBack = ui.sheet === sheets.finish; ui.skipId = el.dataset.id; openSheet('skip'); break;
+    case 'skip': ui.sheet = ui.skipBack ? sheets.finish : null; add('skip', { group: myGroup(s).key, player: ui.skipId }); break;
+    case 'skip-back': ui.sheet = ui.skipBack ? sheets.finish : null; render(); break;
+    case 'submit': ui.sheet = sheets.finish; add('submit', { group: myGroup(s).key }); break;   // the pop-up says it's in
+    case 'finish-open': openSheet('finish'); break;
+    case 'retire-ask': { const id = el.dataset.id, r = retiredInfo(s, id); ui.retireId = id;
+      ui.retireAfter = r ? r.after : Math.min(17, lastScored(s, id)); openSheet('retire'); break; }
+    case 'retire-step': ui.retireAfter = Math.max(0, Math.min(17, ui.retireAfter + Number(el.dataset.d))); render(); break;
+    case 'retire': ui.sheet = null; add('retire', { player: ui.retireId, after: ui.retireAfter }); toast(firstName(ui.retireId) + ' retired after hole ' + ui.retireAfter); break;
+    case 'unretire': add('unretire', { player: el.dataset.id }); toast(firstName(el.dataset.id) + ' is back in'); break;
     case 'unsubmit': addAdmin('unsubmit', { group: myGroup(s).key }); break;
     case 'btab': ui.boardTab = el.dataset.t; render(); break;
     case 'results': { ui.sheet = null; const f = { mode: el.dataset.mode }; if (el.dataset.target) f.target = el.dataset.target;
